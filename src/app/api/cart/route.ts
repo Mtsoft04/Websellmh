@@ -12,7 +12,7 @@ async function authenticatedSql() {
   return { error: null, status: 200, sql: neon(url), userId: Number(userId) } as const;
 }
 
-async function ensureCart(sql: any, userId: number) {
+async function ensureCart(sql: ReturnType<typeof neon<false, false>>, userId: number) {
   await sql`
     INSERT INTO carts (user_id) VALUES (${userId})
     ON CONFLICT (user_id) DO UPDATE SET updated_at = now()

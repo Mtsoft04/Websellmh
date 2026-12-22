@@ -3,21 +3,32 @@
 import { FormEvent, useEffect, useState } from "react";
 
 export default function SellerPage() {
-  const [shop, setShop] = useState<any>(null);
-  const [products, setProducts] = useState<any[]>([]);
+  const [shop, setShop] = useState<{name:string;status:string}|null>(null);
+  const [products, setProducts] = useState<{id:number;name:string;status:string}[]>([]);
   const [message, setMessage] = useState("");
 
-  async function load() {
-    const shopRes = await fetch("/api/seller/shop");
+  async function load(signal?: AbortSignal) {
+    const shopRes = await fetch("/api/seller/shop", {signal});
     const shopData = await shopRes.json();
     setShop(shopData.shop ?? null);
     if (shopRes.ok) {
-      const productRes = await fetch("/api/seller/products");
+      const productRes = await fetch("/api/seller/products", {signal});
       setProducts((await productRes.json()).products ?? []);
     }
   }
 
-  useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    async function initialize() {
+      try {
+        await load(controller.signal);
+      } catch {
+        if (!controller.signal.aborted) setMessage("Không tải được dữ liệu. Vui lòng thử lại.");
+      }
+    }
+    void initialize();
+    return () => controller.abort();
+  }, []);
 
   async function createShop(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

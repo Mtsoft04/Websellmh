@@ -3,20 +3,31 @@
 import { useEffect, useState } from "react";
 
 export default function OrdersPage() {
-  const [orders, setOrders] = useState<any[]>([]);
+  const [orders, setOrders] = useState<{id:number;recipient_name:string;recipient_phone:string;shipping_address:string;total_amount:string}[]>([]);
   const [recipientName, setRecipientName] = useState("");
   const [recipientPhone, setRecipientPhone] = useState("");
   const [shippingAddress, setShippingAddress] = useState("");
   const [message, setMessage] = useState("");
 
-  async function load() {
-    const response = await fetch("/api/orders");
+  async function load(signal?: AbortSignal) {
+    const response = await fetch("/api/orders", {signal});
     const data = await response.json();
     if (response.ok) setOrders(data.orders ?? []);
     else setMessage(data.error);
   }
 
-  useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    async function initialize() {
+      try {
+        await load(controller.signal);
+      } catch {
+        if (!controller.signal.aborted) setMessage("Không tải được dữ liệu. Vui lòng thử lại.");
+      }
+    }
+    void initialize();
+    return () => controller.abort();
+  }, []);
 
   async function checkout() {
     setMessage("");

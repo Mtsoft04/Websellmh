@@ -1,9 +1,12 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { FormEvent, useState } from "react";
 
 export default function LoginPage() {
+  const router = useRouter();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [phone, setPhone] = useState("");
@@ -17,7 +20,7 @@ export default function LoginPage() {
     setMessage("");
     const result = await signIn("password", { identifier, password, redirect: false });
     if (!result?.error) {
-      window.location.assign("/");
+      router.replace("/");
       return;
     }
     setMessage("Đăng nhập thất bại.");
@@ -43,7 +46,7 @@ export default function LoginPage() {
     setMessage("");
     const result = await signIn("otp", { phone, code, redirect: false });
     if (!result?.error) {
-      window.location.assign("/");
+      router.replace("/");
       return;
     }
     setMessage("OTP không hợp lệ.");
@@ -75,6 +78,7 @@ export default function LoginPage() {
         <input className="w-full rounded-lg border px-3 py-2" inputMode="numeric" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Mã OTP" required />
         <button disabled={busy} className="w-full rounded-lg bg-black px-4 py-2 text-white">Xác nhận OTP</button>
       </form>
+      <Link href="/dang-ky" className="mt-5 block text-blue-700">Chưa có tài khoản? Đăng ký</Link>
       {message && <p role="status" className="mt-4 text-sm">{message}</p>}
     </main>
   );

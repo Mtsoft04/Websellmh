@@ -3,16 +3,16 @@
 import { FormEvent, useEffect, useState } from "react";
 
 export default function AdminPage() {
-  const [shops, setShops] = useState<any[]>([]);
-  const [categories, setCategories] = useState<any[]>([]);
-  const [products, setProducts] = useState<any[]>([]);
+  const [shops, setShops] = useState<{id:number;name:string;status:string}[]>([]);
+  const [categories, setCategories] = useState<{id:number;name:string;slug:string}[]>([]);
+  const [products, setProducts] = useState<{id:number;name:string;shop_name:string;status:string}[]>([]);
   const [message, setMessage] = useState("");
 
-  async function load() {
+  async function load(signal?: AbortSignal) {
     const [shopsRes, categoriesRes, productsRes] = await Promise.all([
-      fetch("/api/admin/shops"),
-      fetch("/api/admin/categories"),
-      fetch("/api/admin/products"),
+      fetch("/api/admin/shops", {signal}),
+      fetch("/api/admin/categories", {signal}),
+      fetch("/api/admin/products", {signal}),
     ]);
     const shopsData = await shopsRes.json();
     const categoriesData = await categoriesRes.json();
@@ -23,7 +23,18 @@ export default function AdminPage() {
     if (!shopsRes.ok) setMessage(shopsData.error);
   }
 
-  useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    async function initialize() {
+      try {
+        await load(controller.signal);
+      } catch {
+        if (!controller.signal.aborted) setMessage("Không tải được dữ liệu. Vui lòng thử lại.");
+      }
+    }
+    void initialize();
+    return () => controller.abort();
+  }, []);
 
   async function updateShop(shopId: number, status: string) {
     const response = await fetch("/api/admin/shops", {
