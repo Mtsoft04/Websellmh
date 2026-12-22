@@ -1,0 +1,137 @@
+import NextAuth from "next-auth";
+import Google from "next-auth/providers/google";
+import Credentials from "next-auth/providers/credentials";
+import bcrypt from "bcryptjs";
+import { neon } from "@neondatabase/serverless";
+import { z } from "zod";
+
+const credentialsSchema = z.object({
+  identifier: z.string().trim().min(1).optional(),
+  password: z.string().min(1).optional(),
+  phone: z.string().trim().optional(),
+  code: z.string().trim().optional(),
+});
+
+function sqlClient() {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL chưa được cấu hình.");
+  return neon(url);
+}
+
+export const { handlers, signIn, signOut, auth } = NextAuth({
+  providers: [
+    Google,
+    Credentials({
+      id: "password",
+      name: "Tài khoản",
+      credentials: {
+        identifier: {},
+        password: {},
+      },
+      async authorize(raw) {
+        const parsed = credentialsSchema.safeParse(raw);
+        if (!parsed.success || !parsed.data.identifier || !parsed.data.password) return null;
+
+        const sql = sqlClient();
+        const identifier = parsed.data.identifier;
+        const [user] = await sql`
+          SELECT id, username, email, phone, password_hash, full_name, status
+          FROM users
+          WHERE username = ${identifier} OR email = ${identifier}
+          LIMIT 1
+        `;
+        if (!user?.password_hash || user.status !== "active") return null;
+        if (!(await bcrypt.compare(parsed.data.password, user.password_hash))) return null;
+
+        return {
+          id: String(user.id),
+          name: user.full_name ?? user.username ?? user.email ?? "Người dùng",
+          email: user.email ?? undefined,
+        };
+      },
+    }),
+    Credentials({
+      id: "otp",
+      name: "OTP",
+      credentials: {
+        phone: {},
+        code: {},
+      },
+      async authorize(raw) {
+        const parsed = credentialsSchema.safeParse(raw);
+        if (!parsed.success || !parsed.data.phone || !parsed.data.code) return null;
+
+        const sql = sqlClient();
+        const [otp] = await sql`
+          SELECT id, code_hash, attempts, expires_at, consumed_at
+          FROM otp_codes
+          WHERE phone = ${parsed.data.phone}
+          ORDER BY created_at DESC
+          LIMIT 1
+        `;
+        if (
+          !otp ||
+          otp.consumed_at ||
+          otp.attempts >= 5 ||
+          new Date(otp.expires_at).getTime() <= Date.now() ||
+          !(await bcrypt.compare(parsed.data.code, otp.code_hash))
+        ) {
+          if (otp && !otp.consumed_at) {
+            await sql`UPDATE otp_codes SET attempts = attempts + 1 WHERE id = ${otp.id}`;
+          }
+          return null;
+        }
+
+        await sql`UPDATE otp_codes SET consumed_at = now() WHERE id = ${otp.id}`;
+        await sql`
+          INSERT INTO users (phone, phone_verified_at)
+          VALUES (${parsed.data.phone}, now())
+          ON CONFLICT (phone) DO UPDATE SET phone_verified_at = now(), updated_at = now()
+        `;
+        const [user] = await sql`SELECT id, full_name FROM users WHERE phone = ${parsed.data.phone} LIMIT 1`;
+        if (!user) return null;
+        return { id: String(user.id), name: user.full_name ?? "Người dùng", email: undefined };
+      },
+    }),
+  ],
+  callbacks: {
+    async signIn({ account, profile }) {
+      if (account?.provider !== "google" || !profile?.sub) return true;
+      const sql = sqlClient();
+      const email = typeof profile.email === "string" ? profile.email : null;
+      const name = typeof profile.name === "string" ? profile.name : null;
+      const [user] = await sql`
+        INSERT INTO users (email, full_name, email_verified_at)
+        VALUES (${email}, ${name}, now())
+        ON CONFLICT (email) DO UPDATE SET
+          full_name = COALESCE(EXCLUDED.full_name, users.full_name),
+          email_verified_at = COALESCE(users.email_verified_at, now()),
+          updated_at = now()
+        RETURNING id
+      `;
+      if (!user) return false;
+      await sql`
+        INSERT INTO user_identities (user_id, provider, provider_user_id)
+        VALUES (${user.id}, 'google', ${String(profile.sub)})
+        ON CONFLICT (provider, provider_user_id) DO NOTHING
+      `;
+      return true;
+    },
+    async jwt({ token, user }) {
+      if (user) {
+        if (user.id) token.userId = user.id;
+        if (user.email) {
+          const sql = sqlClient();
+          const [dbUser] = await sql`SELECT id FROM users WHERE email = ${user.email} LIMIT 1`;
+          if (dbUser) token.userId = String(dbUser.id);
+        }
+      }
+      return token;
+    },
+    async session({ session, token }) {
+      if (session.user) session.user.id = String(token.userId ?? "");
+      return session;
+    },
+  },
+  session: { strategy: "jwt" },
+});
