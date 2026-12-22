@@ -16,7 +16,11 @@ export default function LoginPage() {
     setBusy(true);
     setMessage("");
     const result = await signIn("password", { identifier, password, redirect: false });
-    setMessage(result?.error ? "Đăng nhập thất bại." : "Đăng nhập thành công.");
+    if (!result?.error) {
+      window.location.assign("/");
+      return;
+    }
+    setMessage("Đăng nhập thất bại.");
     setBusy(false);
   }
 
@@ -38,7 +42,11 @@ export default function LoginPage() {
     setBusy(true);
     setMessage("");
     const result = await signIn("otp", { phone, code, redirect: false });
-    setMessage(result?.error ? "OTP không hợp lệ." : "Đăng nhập thành công.");
+    if (!result?.error) {
+      window.location.assign("/");
+      return;
+    }
+    setMessage("OTP không hợp lệ.");
     setBusy(false);
   }
 
