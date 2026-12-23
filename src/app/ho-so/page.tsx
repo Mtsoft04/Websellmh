@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { auth } from "@/auth";
+import { primaryEmail } from "@/lib/mail";
 import { Logout } from "../account";
 
 async function Profile() {
@@ -16,10 +17,25 @@ async function Profile() {
           <dt className="text-sm text-slate-600">Tên hiển thị</dt>
           <dd className="font-semibold">{name || "Người dùng"}</dd>
         </div>
-        {email && <div><dt className="text-sm text-slate-600">Email</dt><dd>{email}</dd></div>}
+        {email && (
+          <div>
+            <dt className="text-sm text-slate-600">Email</dt>
+            <dd>{email}</dd>
+          </div>
+        )}
       </dl>
       <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t pt-5">
-        <Link href="/don-hang" className="text-blue-700">Đơn hàng của tôi</Link>
+        <Link href="/don-hang" className="text-blue-700">
+          Đơn hàng của tôi
+        </Link>
+        <Link href="/nguoi-ban" className="text-blue-700">
+          Kênh người bán
+        </Link>
+        {email?.toLowerCase() === primaryEmail && (
+          <Link href="/admin" className="text-blue-700">
+            Duyệt shop
+          </Link>
+        )}
         <Logout />
       </div>
     </section>
@@ -30,7 +46,9 @@ export default function ProfilePage() {
   return (
     <main className="mx-auto max-w-xl px-4 py-10">
       <h1 className="text-2xl font-bold">Hồ sơ của tôi</h1>
-      <Suspense fallback={<p>Đang tải hồ sơ…</p>}><Profile /></Suspense>
+      <Suspense fallback={<p>Đang tải hồ sơ…</p>}>
+        <Profile />
+      </Suspense>
     </main>
   );
 }

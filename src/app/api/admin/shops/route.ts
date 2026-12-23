@@ -1,12 +1,17 @@
+import { notifyShop } from "@/lib/mail";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/admin";
 
 export async function GET() {
   const result = await requireAdmin();
-  if (result.error || !result.sql) return NextResponse.json({ error: result.error }, { status: result.status });
+  if (result.error || !result.sql)
+    return NextResponse.json(
+      { error: result.error },
+      { status: result.status },
+    );
   const shops = await result.sql`
-    SELECT id, owner_id, name, slug, status, created_at FROM shops ORDER BY created_at DESC
+    SELECT s.id,s.owner_id,s.name,s.slug,s.description,s.status,s.created_at,s.mail_sent_at,coalesce(s.contact_email,u.email::text) AS email FROM shops s JOIN users u ON u.id=s.owner_id ORDER BY (s.status='pending') DESC,s.created_at DESC
   `;
   return NextResponse.json({ shops });
 }
@@ -18,15 +23,41 @@ const updateSchema = z.object({
 
 export async function PATCH(request: Request) {
   const result = await requireAdmin();
-  if (result.error || !result.sql) return NextResponse.json({ error: result.error }, { status: result.status });
+  if (result.error || !result.sql)
+    return NextResponse.json(
+      { error: result.error },
+      { status: result.status },
+    );
   let body: unknown;
-  try { body = await request.json(); } catch { return NextResponse.json({ error: "Dữ liệu không hợp lệ." }, { status: 400 }); }
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json(
+      { error: "Dữ liệu không hợp lệ." },
+      { status: 400 },
+    );
+  }
   const parsed = updateSchema.safeParse(body);
-  if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message }, { status: 400 });
+  if (!parsed.success)
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message },
+      { status: 400 },
+    );
   const [shop] = await result.sql`
-    UPDATE shops SET status = ${parsed.data.status} WHERE id = ${parsed.data.shopId}
-    RETURNING id, name, slug, status
+    UPDATE shops SET status = ${parsed.data.status},
+    mail_attempt_at=CASE WHEN status=${parsed.data.status} THEN mail_attempt_at END,
+    mail_sent_at=CASE WHEN status=${parsed.data.status} THEN mail_sent_at END WHERE id = ${parsed.data.shopId}
+    RETURNING id, name, slug, status,mail_sent_at
   `;
-  if (!shop) return NextResponse.json({ error: "Không tìm thấy shop." }, { status: 404 });
-  return NextResponse.json({ ok: true, shop });
+  if (!shop)
+    return NextResponse.json(
+      { error: "Không tìm thấy shop." },
+      { status: 404 },
+    );
+  const sent =
+    shop.status === "approved"
+      ? Boolean(shop.mail_sent_at) ||
+        (await notifyShop(result.sql, shop.id, "approved").catch(() => false))
+      : null;
+  return NextResponse.json({ ok: true, shop, sent });
 }

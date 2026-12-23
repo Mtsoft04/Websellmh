@@ -1,9 +1,16 @@
+import { primaryEmail } from "@/lib/mail";
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
 import Credentials from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { neon } from "@neondatabase/serverless";
 import { z } from "zod";
+
+declare module "next-auth" {
+  interface Session {
+    primaryAdmin?: boolean;
+  }
+}
 
 const credentialsSchema = z.object({
   identifier: z.string().trim().min(1).optional(),
@@ -22,6 +29,32 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
   providers: [
     Google,
     Credentials({
+      id: "primary-admin",
+      name: "Xác minh quản trị",
+      credentials: { code: {} },
+      async authorize(raw) {
+        if (typeof raw.code !== "string" || !/^\d{8}$/.test(raw.code))
+          return null;
+        const sql = sqlClient();
+        const [row] =
+          await sql`UPDATE admin_challenges c SET attempts=attempts+1 FROM users u
+          WHERE c.user_id=u.id AND u.email=${primaryEmail} AND u.status='active'
+          AND c.issued_at>now()-interval '10 minutes' AND c.attempts<5
+          RETURNING u.id,u.full_name,c.code_hash`;
+        if (!row || !(await bcrypt.compare(raw.code, row.code_hash)))
+          return null;
+        const [used] =
+          await sql`DELETE FROM admin_challenges WHERE user_id=${row.id} AND code_hash=${row.code_hash} RETURNING user_id`;
+        return used
+          ? {
+              id: String(row.id),
+              email: primaryEmail,
+              name: row.full_name || "Quản trị viên",
+            }
+          : null;
+      },
+    }),
+    Credentials({
       id: "password",
       name: "Tài khoản",
       credentials: {
@@ -30,7 +63,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       },
       async authorize(raw) {
         const parsed = credentialsSchema.safeParse(raw);
-        if (!parsed.success || !parsed.data.identifier || !parsed.data.password) return null;
+        if (!parsed.success || !parsed.data.identifier || !parsed.data.password)
+          return null;
 
         const sql = sqlClient();
         const identifier = parsed.data.identifier;
@@ -41,7 +75,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           LIMIT 1
         `;
         if (!user?.password_hash || user.status !== "active") return null;
-        if (!(await bcrypt.compare(parsed.data.password, user.password_hash))) return null;
+        if (!(await bcrypt.compare(parsed.data.password, user.password_hash)))
+          return null;
 
         return {
           id: String(user.id),
@@ -59,7 +94,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       },
       async authorize(raw) {
         const parsed = credentialsSchema.safeParse(raw);
-        if (!parsed.success || !parsed.data.phone || !parsed.data.code) return null;
+        if (!parsed.success || !parsed.data.phone || !parsed.data.code)
+          return null;
 
         const sql = sqlClient();
         const [otp] = await sql`
@@ -88,9 +124,14 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           VALUES (${parsed.data.phone}, now())
           ON CONFLICT (phone) DO UPDATE SET phone_verified_at = now(), updated_at = now()
         `;
-        const [user] = await sql`SELECT id, full_name FROM users WHERE phone = ${parsed.data.phone} LIMIT 1`;
+        const [user] =
+          await sql`SELECT id, full_name FROM users WHERE phone = ${parsed.data.phone} LIMIT 1`;
         if (!user) return null;
-        return { id: String(user.id), name: user.full_name ?? "Người dùng", email: undefined };
+        return {
+          id: String(user.id),
+          name: user.full_name ?? "Người dùng",
+          email: undefined,
+        };
       },
     }),
   ],
@@ -117,12 +158,15 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       `;
       return true;
     },
-    async jwt({ token, user }) {
+    async jwt({ token, user, account }) {
       if (user) {
+        token.adminUntil =
+          account?.provider === "primary-admin" ? Date.now() + 8 * 3600000 : 0;
         if (user.id) token.userId = user.id;
         if (user.email) {
           const sql = sqlClient();
-          const [dbUser] = await sql`SELECT id FROM users WHERE email = ${user.email} LIMIT 1`;
+          const [dbUser] =
+            await sql`SELECT id FROM users WHERE email = ${user.email} LIMIT 1`;
           if (dbUser) token.userId = String(dbUser.id);
         }
       }
@@ -130,6 +174,9 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     },
     async session({ session, token }) {
       if (session.user) session.user.id = String(token.userId ?? "");
+      session.primaryAdmin =
+        Number(token.adminUntil) > Date.now() &&
+        session.user?.email?.toLowerCase() === primaryEmail;
       return session;
     },
   },
