@@ -244,7 +244,7 @@ export default function Catalog({
                 <h3 className="my-1 line-clamp-2 min-h-10 text-sm font-semibold wrap-anywhere">
                   <Link
                     className="after:absolute after:inset-0"
-                    href={`/san-pham/${p.slug}?variant=${p.variant_id}`}
+                    href={`${shop ? "/shop/" + shop : ""}/san-pham/${p.slug}?variant=${p.variant_id}`}
                   >
                     {p.name.replace(" · " + p.shop_name, "")}
                   </Link>

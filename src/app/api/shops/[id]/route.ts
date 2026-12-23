@@ -15,7 +15,7 @@ export async function GET(_request: Request, { params }: Context) {
   const uid = (await auth())?.user?.id ?? null;
   const sql = neon(process.env.DATABASE_URL!);
   const [shop] =
-    await sql`SELECT id::text AS id,slug,name,description,logo_url,cover_url,created_at,shop_eligible(id,${uid},'followers') AS following,
+    await sql`SELECT id::text AS id,appearance,slug,name,description,logo_url,cover_url,created_at,shop_eligible(id,${uid},'followers') AS following,
  (SELECT count(*) FROM shop_followers WHERE shop_id=s.id) AS followers
  FROM shops s WHERE (CASE WHEN ${bySlug} THEN slug=${String(key)} ELSE id=${bySlug ? null : key} END) AND status='approved'`;
   if (!shop)

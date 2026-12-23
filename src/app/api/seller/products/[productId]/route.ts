@@ -73,7 +73,7 @@ export async function PATCH(
       category_id = COALESCE(${parsed.data.categoryId ?? null}, category_id),
       brand_id = COALESCE(${parsed.data.brandId ?? null}, brand_id),
       updated_at = now()
-    WHERE id = ${id} AND status <> 'banned' AND shop_id=${result.shopId}
+    WHERE (${parsed.data.categoryId ?? null}::bigint IS NULL OR EXISTS(SELECT FROM categories WHERE id=${parsed.data.categoryId ?? null} AND (shop_id IS NULL OR shop_id=${result.shopId}))) AND id = ${id} AND status <> 'banned' AND shop_id=${result.shopId}
     RETURNING id, name, status, updated_at
   `;
   if (!product)

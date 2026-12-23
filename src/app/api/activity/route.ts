@@ -1,10 +1,12 @@
 import { neon } from "@neondatabase/serverless";
 
-// Public catalogue only. Never read private carts, purchases or customer identities.
+// Publish aggregate counts only.
 export async function GET() {
   const sql = neon(process.env.DATABASE_URL!);
   const items = await sql`
  SELECT p.name,p.slug,s.name AS shop_name,s.slug AS shop_slug,
+ (SELECT count(*)::int FROM shop_followers f WHERE f.shop_id=s.id) AS followers,
+ (SELECT coalesce(sum(i.quantity),0)::int FROM order_items i JOIN shop_orders o ON o.id=i.shop_order_id JOIN product_variants v ON v.id=i.variant_id WHERE v.product_id=p.id AND o.status='completed') AS sold,
  (SELECT url FROM product_images WHERE product_id=p.id ORDER BY sort_order,id LIMIT 1) AS image_url
  FROM shops s
  CROSS JOIN LATERAL (

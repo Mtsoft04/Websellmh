@@ -38,21 +38,36 @@ export default function SellerOrders({
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
   async function accept(order: Order) {
-    if (!confirm("Xác nhận chuẩn bị đơn COD #" + order.id + "?")) return;
+    const action =
+      order.status === "confirmed"
+        ? "shipping"
+        : order.status === "shipping"
+          ? "completed"
+          : "confirmed";
+    if (
+      !confirm(
+        (action === "completed"
+          ? "Xác nhận đã giao hàng và thu đủ tiền đơn #"
+          : states[action] + " · Đơn #") +
+          order.id +
+          "?",
+      )
+    )
+      return;
     setSaving(true);
     setNotice("");
     try {
       const r = await fetch(endpoint, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ shopOrderId: order.shop_order_id }),
+        body: JSON.stringify({ shopOrderId: order.shop_order_id, action }),
       });
       if (!r.ok) throw Error();
       setNotice("Đã xác nhận đơn #" + order.id);
       setOrders((list) =>
         list?.map((item) =>
           item.shop_order_id === order.shop_order_id
-            ? { ...item, status: "confirmed" }
+            ? { ...item, status: action }
             : item,
         ),
       );
@@ -145,6 +160,13 @@ export default function SellerOrders({
                       </strong>
                     )}
                     <div className="mt-4 flex flex-wrap gap-3">
+                      {["confirmed", "shipping"].includes(o.status) && (
+                        <button disabled={saving} onClick={() => accept(o)}>
+                          {o.status === "confirmed"
+                            ? "Bắt đầu giao hàng"
+                            : "Xác nhận hoàn tất"}
+                        </button>
+                      )}
                       {o.status === "pending" &&
                         (!o.payment || o.payment.method === "cod") && (
                           <button disabled={saving} onClick={() => accept(o)}>

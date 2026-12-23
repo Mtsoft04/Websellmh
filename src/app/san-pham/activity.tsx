@@ -6,17 +6,9 @@ import { useEffect, useState } from "react";
 
 const intervalMs = 20_000;
 const visibleMs = 6_200;
-const names = [
-  "Mai Anh",
-  "Minh Khang",
-  "Hà My",
-  "An Nhiên",
-  "Quang Huy",
-  "Thanh Vy",
-  "Gia Bảo",
-  "Ngọc Hân",
-];
 type Item = {
+  sold: number;
+  followers: number;
   slug: string;
   name: string;
   shop_name: string;
@@ -54,7 +46,7 @@ export default function Activity() {
         className="text-blue-700 underline underline-offset-4"
         onClick={toggle}
       >
-        {enabled ? "Tắt" : "Bật"} thông báo minh họa
+        {enabled ? "Tắt" : "Bật"} thông báo mua sắm
       </button>
       {enabled ? (
         <Feed />
@@ -118,7 +110,7 @@ function Rotation({ items }: { items: Item[] }) {
   return (
     <aside
       className="activity"
-      aria-label="Minh họa hoạt động mua sắm"
+      aria-label="Thông báo mua sắm"
       onMouseEnter={() => pause(true)}
       onMouseLeave={() => pause(false)}
       onFocus={() => pause(true)}
@@ -145,19 +137,24 @@ function Rotation({ items }: { items: Item[] }) {
         )}
         <div>
           <small>
-            Minh họa · {["Mua hàng", "Theo dõi shop", "Giỏ hàng"][kind]}
+            {kind === 1
+              ? "Theo dõi shop"
+              : kind === 0 && item.sold
+                ? "Đã bán " + item.sold + " sản phẩm"
+                : "Gợi ý mua sắm"}
           </small>
           <p>
-            <strong>{names[i % names.length]}</strong>{" "}
             {kind === 1 ? (
               <>
-                đã theo dõi shop <b>{item.shop_name}</b>.
+                <strong>{item.shop_name}</strong>
+                {item.followers
+                  ? " có " + item.followers + " người theo dõi."
+                  : ". Theo dõi để xem các mẫu mới."}
               </>
             ) : (
               <>
-                {kind === 0 ? "đã mua" : "đã thêm"} <b>{product}</b> của{" "}
-                {item.shop_name}
-                {kind === 2 ? " vào giỏ hàng" : ""}.
+                {kind === 2 ? "Thêm vào giỏ hàng" : "Khám phá"}{" "}
+                <strong>{product}</strong> của {item.shop_name}.
               </>
             )}
           </p>

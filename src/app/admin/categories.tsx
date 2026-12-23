@@ -19,8 +19,10 @@ function slugify(name: string) {
 }
 export default function Categories({
   items,
+  branch = false,
   update,
 }: {
+  branch?: boolean;
   items: Category[];
   update: (items: Category[]) => void;
 }) {
@@ -61,7 +63,9 @@ export default function Categories({
     setError("");
     try {
       const r = await fetch(
-        "/api/admin/categories" + (item.id ? "/" + item.id : ""),
+        branch
+          ? "/api/seller/categories" + (item.id ? "?id=" + item.id : "")
+          : "/api/admin/categories" + (item.id ? "/" + item.id : ""),
         {
           method: remove ? "DELETE" : item.id ? "PATCH" : "POST",
           headers: { "Content-Type": "application/json" },

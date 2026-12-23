@@ -51,6 +51,12 @@ try {
         "utf8",
       ),
     );
+  await pool.query(
+    readFileSync(
+      new URL("../migrations/009-branches.sql", import.meta.url),
+      "utf8",
+    ),
+  );
   console.log("Đã cập nhật cơ sở dữ liệu người bán.");
 } catch (e) {
   console.error(

@@ -40,7 +40,14 @@ type Detail = {
 };
 const price = (value: number) => value.toLocaleString("vi-VN") + " ₫";
 
-export default function ProductDetail({ slug }: { slug: string }) {
+export default function ProductDetail({
+  slug,
+  branch = "",
+}: {
+  slug: string;
+  branch?: string;
+}) {
+  const base = branch ? "/shop/" + branch : "/san-pham";
   const router = useRouter();
   const preferred = useSearchParams().get("variant");
   const [data, setData] = useState<Detail>();
@@ -63,6 +70,10 @@ export default function ProductDetail({ slug }: { slug: string }) {
           return;
         }
         const item: Detail = result;
+        if (branch && item.product.shop_slug !== branch) {
+          setMessage("Sản phẩm không thuộc cửa hàng này.");
+          return;
+        }
         setData(item);
         const first =
           item.variants.find(
@@ -83,13 +94,13 @@ export default function ProductDetail({ slug }: { slug: string }) {
         if (!c.signal.aborted) setMessage("Không tải được sản phẩm.");
       });
     return () => c.abort();
-  }, [slug, preferred]);
+  }, [slug, preferred, branch]);
 
   if (!data)
     return (
       <main className="wrap py-12">
         <p role="status">{message || "Đang tải sản phẩm…"}</p>
-        <Link className="text-blue-700" href="/san-pham">
+        <Link className="text-blue-700" href={base}>
           Xem tất cả sản phẩm
         </Link>
       </main>
@@ -141,11 +152,13 @@ export default function ProductDetail({ slug }: { slug: string }) {
   return (
     <main className={"wrap " + styles.page}>
       <nav aria-label="Đường dẫn">
-        <Link href="/">ShopSell</Link> › <Link href="/san-pham">Sản phẩm</Link>{" "}
-        ›{" "}
+        <Link href={branch ? base : "/"}>
+          {branch ? product.shop_name : "ShopSell"}
+        </Link>{" "}
+        › <Link href={base}>Sản phẩm</Link> ›{" "}
         <Link
           href={{
-            pathname: "/san-pham",
+            pathname: base,
             query: { category: product.category },
           }}
         >
@@ -443,7 +456,7 @@ export default function ProductDetail({ slug }: { slug: string }) {
       </section>
       <section className="mt-8">
         <h2 className="mb-4 text-xl font-bold">Sản phẩm tương tự</h2>
-        <Catalog key={slug} preview similar={slug} />
+        <Catalog key={slug} preview similar={slug} shop={branch} />
       </section>
     </main>
   );

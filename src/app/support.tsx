@@ -4,7 +4,22 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import styles from "./support.module.css";
 
-const phone = "0982899620";
+type Contact = {
+  phone: string;
+  zalo: string;
+  facebook: string;
+  greeting: string;
+  name: string;
+  path: string;
+};
+const base = {
+  phone: "0982899620",
+  zalo: "0982899620",
+  facebook: "mtsoft25",
+  greeting: "",
+  name: "ShopSell",
+  path: "/san-pham",
+};
 const topics = [
   "Tìm sản phẩm",
   "Đơn hàng",
@@ -13,7 +28,14 @@ const topics = [
   "Liên hệ",
 ];
 type Answer = { text: string; href: string; label: string };
-function answer(input: string): Answer {
+function answer(input: string, c: Contact): Answer {
+  const contact = c.zalo
+    ? { label: "Nhắn Zalo", href: "https://zalo.me/" + c.zalo }
+    : c.phone
+      ? { label: "Gọi điện", href: "tel:" + c.phone }
+      : c.facebook
+        ? { label: "Facebook", href: "https://facebook.com/" + c.facebook }
+        : { label: "Xem cửa hàng", href: c.path };
   const q = input
     .toLowerCase()
     .normalize("NFD")
@@ -33,7 +55,7 @@ function answer(input: string): Answer {
   if (/voucher|giam gia|khuyen mai|theo doi/.test(q))
     return {
       text: "Vào trang shop và chọn Theo dõi để mở mã dành cho người theo dõi. Khi đặt hàng, chọn mã phù hợp với giá trị đơn của shop đó.",
-      href: "/san-pham",
+      href: c.path,
       label: "Khám phá các shop",
     };
   if (/don hang|giao hang|van chuyen|tra cuu/.test(q))
@@ -43,9 +65,9 @@ function answer(input: string): Answer {
     };
   if (/lien he|hotline|zalo|nhan vien|tu van|doi tra|hoan tien/.test(q))
     return {
-      text: "Bạn có thể gọi 0982 899 620 hoặc nhắn Zalo để được hỗ trợ trực tiếp.",
-      href: "https://zalo.me/" + phone,
-      label: "Nhắn Zalo",
+      text:
+        "Thông tin liên hệ của " + c.name + (c.phone ? " · " + c.phone : ""),
+      ...contact,
     };
   if (/gio hang|dat hang|cach mua/.test(q))
     return {
@@ -56,7 +78,7 @@ function answer(input: string): Answer {
   if (/^(xin chao|chao|hi|hello)\b/.test(q))
     return {
       text: "Chào bạn! Bạn muốn tìm trang phục nào? Hãy nhập tên sản phẩm, chẳng hạn “áo sơ mi”.",
-      href: "/san-pham",
+      href: c.path,
       label: "Xem sản phẩm",
     };
   const search = input
@@ -70,8 +92,8 @@ function answer(input: string): Answer {
       text: "Bạn có thể xem kết quả rồi lọc thêm theo màu, kích cỡ và giá.",
       href:
         search === "sản phẩm"
-          ? "/san-pham"
-          : "/san-pham?q=" + encodeURIComponent(search.slice(0, 100)),
+          ? c.path
+          : c.path + "?q=" + encodeURIComponent(search.slice(0, 100)),
       label:
         search === "sản phẩm"
           ? "Xem sản phẩm"
@@ -79,11 +101,10 @@ function answer(input: string): Answer {
     };
   return {
     text: "Mình chưa hiểu câu hỏi này. Bạn có thể chọn một chủ đề bên dưới hoặc nhắn người hỗ trợ.",
-    href: "https://zalo.me/" + phone,
-    label: "Nhắn Zalo",
+    ...contact,
   };
 }
-export default function Support() {
+export default function Support({ contact = base }: { contact?: Contact }) {
   const [compact, setCompact] = useState(false);
   const [messages, setMessages] = useState<
     { question: string; reply: Answer }[]
@@ -100,7 +121,7 @@ export default function Support() {
     if (!question) return;
     setMessages((old) => [
       ...old.slice(-29),
-      { question, reply: answer(question) },
+      { question, reply: answer(question, contact) },
     ]);
     if (field.current) field.current.value = "";
   }
@@ -118,44 +139,50 @@ export default function Support() {
         </button>
         {!compact && (
           <>
-            <a
-              className={styles.zalo}
-              aria-label="Nhắn Zalo"
-              title="Nhắn Zalo"
-              href={"https://zalo.me/" + phone}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Zalo
-            </a>
-            <a
-              className={styles.facebook}
-              aria-label="Facebook"
-              title="Facebook"
-              href="https://www.facebook.com/mtsoft25"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  fill="currentColor"
-                  d="M14 24V13h3.7l.6-4.2H14V6.2c0-1.2.4-2 2.2-2H18V.4C17.3.2 16.2 0 14.8 0 11.3 0 9 2 9 5.9v2.9H5.5V13H9v11Z"
-                />
-              </svg>
-            </a>
-            <a
-              className={styles.phone}
-              aria-label="Gọi 0982 899 620"
-              title="Gọi 0982 899 620"
-              href={"tel:" + phone}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  fill="currentColor"
-                  d="M6 2H3.5C2.6 2 2 2.7 2 3.6 2 13.7 10.3 22 20.4 22c.9 0 1.6-.6 1.6-1.5V17c0-.7-.5-1.3-1.2-1.5l-4.1-1c-.5-.1-1 0-1.4.4l-2.1 2.2a17 17 0 0 1-6.3-6.3l2.2-2.1c.4-.4.5-.9.4-1.4l-1-4.1A1.6 1.6 0 0 0 7 2Z"
-                />
-              </svg>
-            </a>
+            {contact.zalo && (
+              <a
+                className={styles.zalo}
+                aria-label="Nhắn Zalo"
+                title="Nhắn Zalo"
+                href={"https://zalo.me/" + contact.zalo}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Zalo
+              </a>
+            )}
+            {contact.facebook && (
+              <a
+                className={styles.facebook}
+                aria-label="Facebook"
+                title="Facebook"
+                href={"https://www.facebook.com/" + contact.facebook}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M14 24V13h3.7l.6-4.2H14V6.2c0-1.2.4-2 2.2-2H18V.4C17.3.2 16.2 0 14.8 0 11.3 0 9 2 9 5.9v2.9H5.5V13H9v11Z"
+                  />
+                </svg>
+              </a>
+            )}
+            {contact.phone && (
+              <a
+                className={styles.phone}
+                aria-label={"Gọi " + contact.phone}
+                title={"Gọi " + contact.phone}
+                href={"tel:" + contact.phone}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M6 2H3.5C2.6 2 2 2.7 2 3.6 2 13.7 10.3 22 20.4 22c.9 0 1.6-.6 1.6-1.5V17c0-.7-.5-1.3-1.2-1.5l-4.1-1c-.5-.1-1 0-1.4.4l-2.1 2.2a17 17 0 0 1-6.3-6.3l2.2-2.1c.4-.4.5-.9.4-1.4l-1-4.1A1.6 1.6 0 0 0 7 2Z"
+                  />
+                </svg>
+              </a>
+            )}
           </>
         )}
         <button
@@ -191,7 +218,7 @@ export default function Support() {
         <div className={styles.shell}>
           <header>
             <div>
-              <strong id="support-title">Trợ lý ShopSell</strong>
+              <strong id="support-title">Trợ lý {contact.name}</strong>
               <small>Trả lời tự động</small>
             </div>
             <button
@@ -208,8 +235,8 @@ export default function Support() {
             aria-label="Tin nhắn"
           >
             <p>
-              Chào bạn! Mình có thể giúp bạn tìm quần áo, dùng voucher hoặc xem
-              cách thanh toán.
+              {contact.greeting ||
+                "Chào bạn! Mình có thể giúp bạn tìm quần áo, dùng voucher hoặc xem cách thanh toán."}
             </p>
             {messages.map(({ question, reply }, i) => (
               <div key={i}>

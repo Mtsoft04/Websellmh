@@ -12,7 +12,7 @@ export async function GET() {
       { status: result.status },
     );
   const shops = await result.sql`
-    SELECT s.id,s.owner_id,s.name,s.slug,s.description,s.status,s.created_at,s.mail_sent_at,coalesce(s.contact_email,u.email::text) AS email FROM shops s JOIN users u ON u.id=s.owner_id ORDER BY (s.status='pending') DESC,s.created_at DESC
+    SELECT (SELECT coalesce(sum((SELECT sum(quantity*unit_price) FROM order_items WHERE shop_order_id=so.id)+so.shipping_fee-coalesce((SELECT sum(vu.discount) FROM voucher_uses vu JOIN shop_vouchers v ON vu.voucher_id=v.id WHERE vu.order_id=so.order_id AND v.shop_id=so.shop_id),0)),0) FROM shop_orders so WHERE so.shop_id=s.id AND so.status='completed') AS revenue,s.id,s.owner_id,s.name,s.slug,s.description,s.status,s.created_at,s.mail_sent_at,coalesce(s.contact_email,u.email::text) AS email FROM shops s JOIN users u ON u.id=s.owner_id ORDER BY (s.status='pending') DESC,s.created_at DESC
   `;
   return NextResponse.json({
     shops,

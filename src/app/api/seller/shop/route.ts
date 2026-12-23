@@ -49,7 +49,7 @@ export async function POST(request: Request) {
       WITH created AS (
       INSERT INTO shops(owner_id,name,slug,description,contact_email)
       SELECT id,${parsed.data.name},${parsed.data.slug},${parsed.data.description ?? null},${parsed.data.email}
-      FROM users WHERE id=${userId} AND status='active'
+      FROM users WHERE id=${userId} AND status='active' AND NOT EXISTS(SELECT FROM branch_invites WHERE slug=${parsed.data.slug} AND expires_at>now())
       RETURNING id,owner_id,name,slug,status
       ), granted AS (INSERT INTO user_roles(user_id,role) SELECT owner_id,'seller' FROM created ON CONFLICT DO NOTHING)
       SELECT * FROM created`;
@@ -77,7 +77,7 @@ export async function GET() {
     return Response.json({ error: "Bạn cần đăng nhập." }, { status: 401 });
   const sql = neon(process.env.DATABASE_URL!);
   const [shop] =
-    await sql`SELECT s.id,s.name,s.slug,s.description,s.status,s.logo_url,s.cover_url,s.created_at,s.contact_email,s.mail_sent_at,
+    await sql`SELECT s.appearance,s.id,s.name,s.slug,s.description,s.status,s.logo_url,s.cover_url,s.created_at,s.contact_email,s.mail_sent_at,
  (SELECT count(*) FROM shop_followers f WHERE f.shop_id=s.id) AS followers
  FROM shops s WHERE owner_id=${session.user.id}`;
   return Response.json({ shop: shop ?? null, email: session.user.email });

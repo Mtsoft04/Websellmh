@@ -73,7 +73,7 @@ export async function GET(request: Request) {
       ? []
       : shop
         ? await sql`SELECT DISTINCT c.name FROM categories c JOIN products p ON p.category_id=c.id JOIN shops s ON s.id=p.shop_id WHERE c.slug NOT IN ('giay','balo','dong-ho') AND s.slug=${shop} AND s.status='approved' AND p.status='active' AND EXISTS(SELECT FROM product_variants v WHERE v.product_id=p.id AND v.is_active) ORDER BY c.name`
-        : await sql`SELECT name FROM categories WHERE slug NOT IN ('giay','balo','dong-ho') ORDER BY name`;
+        : await sql`SELECT DISTINCT name FROM categories c WHERE (shop_id IS NULL OR EXISTS(SELECT FROM products p JOIN shops s ON s.id=p.shop_id WHERE p.category_id=c.id AND p.status='active' AND s.status='approved')) AND slug NOT IN ('giay','balo','dong-ho') ORDER BY name`;
     return NextResponse.json({
       products,
       categories: categories.map((c) => c.name),

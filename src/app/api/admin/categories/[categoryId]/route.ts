@@ -57,7 +57,7 @@ export async function PATCH(
         UNION SELECT c.id FROM categories c JOIN descendants d ON c.parent_id=d.id
       )
       UPDATE categories SET parent_id = ${parsed.data.parentId ?? null}, name = ${parsed.data.name}, slug = ${parsed.data.slug}
-      WHERE id = ${id} AND NOT EXISTS (SELECT FROM descendants WHERE id=${parsed.data.parentId ?? null}) RETURNING id::text, parent_id::text, name, slug
+      WHERE shop_id IS NULL AND id = ${id} AND (${parsed.data.parentId ?? null}::bigint IS NULL OR EXISTS(SELECT FROM categories WHERE id=${parsed.data.parentId ?? null} AND shop_id IS NULL)) AND NOT EXISTS (SELECT FROM descendants WHERE id=${parsed.data.parentId ?? null}) RETURNING id::text, parent_id::text, name, slug
     `;
     if (!category && parsed.data.parentId) {
       const [exists] =
@@ -118,7 +118,7 @@ export async function DELETE(
       { status: 409 },
     );
   const [category] =
-    await result.sql`DELETE FROM categories WHERE id = ${id} RETURNING id`;
+    await result.sql`DELETE FROM categories WHERE shop_id IS NULL AND id = ${id} RETURNING id`;
   if (!category)
     return NextResponse.json(
       { error: "Không tìm thấy danh mục." },

@@ -3,10 +3,14 @@ import { useState, useEffect, type ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Avatar, Cover } from "../../shop/branding";
+import { defaults, type Theme } from "../../nguoi-ban/branch";
+import Identity from "../../shop/identity";
+import Support from "../../support";
 import Catalog from "../catalog";
 
 type Offers = {
   shop: {
+    appearance: Theme;
     id: string;
     name: string;
     slug: string;
@@ -42,11 +46,13 @@ export default function Shop({
   id,
   name,
   full = false,
+  detail = false,
   children,
 }: {
   id: string;
   name?: string;
   full?: boolean;
+  detail?: boolean;
   children?: ReactNode;
 }) {
   const [data, setData] = useState<Offers>();
@@ -129,7 +135,8 @@ export default function Shop({
       {shop.following ? "Bỏ theo dõi" : "+ Theo dõi shop"}
     </button>
   );
-  return (
+  const theme = { ...defaults, ...shop.appearance };
+  const website = (
     <>
       <section
         className={
@@ -248,5 +255,108 @@ export default function Shop({
       )}
       {children}
     </>
+  );
+  if (!full) return website;
+  return (
+    <div
+      className="min-h-screen pb-12"
+      style={{
+        backgroundColor: theme.background,
+        backgroundImage: theme.wallpaper
+          ? "url(" + JSON.stringify(theme.wallpaper) + ")"
+          : undefined,
+        backgroundSize: "cover",
+      }}
+    >
+      <header
+        className="mb-6 text-white"
+        style={{ backgroundColor: theme.accent }}
+      >
+        <div className="wrap flex flex-wrap items-center gap-4 py-4">
+          <Link href={"/shop/" + shop.slug}>
+            <Avatar compact name={shop.name} url={shop.logo_url} />
+          </Link>
+          <div className="mr-auto">
+            <strong className="text-xl">{shop.name}</strong>
+            <p>{theme.slogan}</p>
+          </div>
+          <Link href="/gio-hang">Giỏ hàng</Link>
+          <Link href="/don-hang">Đơn hàng</Link>
+          <Link href="/dang-nhap">Tài khoản</Link>
+        </div>
+        <nav className="wrap flex gap-5 overflow-auto whitespace-nowrap pb-4">
+          <Link href={"/shop/" + shop.slug}>Trang chủ</Link>
+          {theme.menu
+            .split(",")
+            .map((v) => v.trim())
+            .filter(Boolean)
+            .map((name, i) => (
+              <Link
+                key={i}
+                href={{
+                  pathname: "/shop/" + shop.slug,
+                  query: { category: name },
+                }}
+              >
+                {name}
+              </Link>
+            ))}
+        </nav>
+      </header>
+      <div className="wrap">
+        <Identity
+          name={shop.name}
+          icon={theme.favicon || shop.logo_url}
+          images={detail ? "" : theme.banner}
+        />
+        {detail ? children : website}
+        {!detail && theme.lookbook && (
+          <section className="mt-8">
+            <h2 className="text-2xl font-bold">Lookbook</h2>
+            <div className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-3">
+              {theme.lookbook
+                .split("\n")
+                .map((v) => v.trim())
+                .filter(Boolean)
+                .map((src, i) => (
+                  <div
+                    key={i}
+                    role="img"
+                    aria-label={"Bộ sưu tập " + (i + 1)}
+                    className="aspect-[4/5] rounded-xl bg-cover bg-center"
+                    style={{
+                      backgroundImage: "url(" + JSON.stringify(src) + ")",
+                    }}
+                  />
+                ))}
+            </div>
+          </section>
+        )}
+        <footer className="mt-8 space-y-3 rounded-xl bg-white p-6">
+          <strong>{shop.name}</strong>
+          <p className="whitespace-pre-line">{theme.footer}</p>
+          {theme.policy && (
+            <details>
+              <summary>Giao hàng và đổi trả</summary>
+              <p className="whitespace-pre-line">{theme.policy}</p>
+            </details>
+          )}
+          <div className="flex flex-wrap gap-5 text-blue-800">
+            {theme.phone && <a href={"tel:" + theme.phone}>{theme.phone}</a>}
+            {theme.zalo && <a href={"https://zalo.me/" + theme.zalo}>Zalo</a>}
+            {theme.facebook && (
+              <a href={"https://facebook.com/" + theme.facebook}>Facebook</a>
+            )}
+            <Link href={"/shop/" + shop.slug + "/admin"}>
+              Quản lý chi nhánh
+            </Link>
+            <Link href="/">ShopSell</Link>
+          </div>
+        </footer>
+      </div>
+      <Support
+        contact={{ ...theme, name: shop.name, path: "/shop/" + shop.slug }}
+      />
+    </div>
   );
 }

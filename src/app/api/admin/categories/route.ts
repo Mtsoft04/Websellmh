@@ -21,7 +21,7 @@ export async function GET() {
       { status: result.status },
     );
   const categories =
-    await result.sql`SELECT id::text, parent_id::text, name, slug,(SELECT count(*)::int FROM products WHERE category_id=c.id) AS products FROM categories c ORDER BY name`;
+    await result.sql`SELECT id::text, parent_id::text, name, slug,(SELECT count(*)::int FROM products WHERE category_id=c.id) AS products FROM categories c WHERE c.shop_id IS NULL ORDER BY name`;
   return NextResponse.json({ categories });
 }
 
@@ -45,6 +45,16 @@ export async function POST(request: Request) {
   if (!parsed.success)
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message },
+      { status: 400 },
+    );
+  if (
+    parsed.data.parentId &&
+    !(
+      await result.sql`SELECT id FROM categories WHERE id=${parsed.data.parentId} AND shop_id IS NULL`
+    ).length
+  )
+    return Response.json(
+      { error: "Danh mục cha không hợp lệ." },
       { status: 400 },
     );
   try {

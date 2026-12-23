@@ -162,3 +162,5 @@ body:has(.fashionGrid,.home,.collectionTitle){background:#fff}
  .activity{max-width:calc(100vw - 78px)}
  body:has([data-purchase-actions]) .activity{bottom:calc(88px + env(safe-area-inset-bottom))}
 }
+body:has(main[data-dashboard]) > :is(header,footer,aside,div:has(>nav[aria-label="ShopSell"])) {display:none}
+body:has([data-store]) > :is(header,footer,aside,div:has(>nav[aria-label="ShopSell"])) {display:none}

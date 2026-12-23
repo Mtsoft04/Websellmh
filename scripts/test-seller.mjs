@@ -16,6 +16,7 @@ await db.exec(read("migrations/003-shop-payments.sql"));
 await db.exec(read("migrations/004-shop-profile.sql"));
 await db.exec(read("migrations/005-multiple-banks.sql"));
 await db.exec(read("migrations/008-order-manager.sql"));
+await db.exec(read("migrations/009-branches.sql"));
 const inbox = [];
 let rejectMail = false;
 let session = { user: { id: "1", email: "seller@example.com" } };
@@ -705,12 +706,134 @@ assert.ok(
   ),
 );
 assert.deepEqual(Object.keys(feed[0]).sort(), [
+  "followers",
   "image_url",
   "name",
   "shop_name",
   "shop_slug",
   "slug",
+  "sold",
 ]);
+session = adminSession;
+const invitation = {
+  slug: "new-shop",
+  name: "Branch",
+  email: "branch@example.com",
+};
+const [owner] =
+  await sql`INSERT INTO users(email) VALUES('branch@example.com') RETURNING id`;
+await call("admin/branches", "POST", invitation);
+const token2 = inbox.at(-1).text.match(/invite=([a-f0-9]+)/)[1];
+const activate = { slug: invitation.slug, token: token2 };
+session = buyer;
+await call("seller/activate", "POST", activate, 403);
+await call("admin/branches", "POST", invitation, 403);
+session = { user: { id: String(owner.id) } };
+await call("seller/activate", "POST", activate);
+await call("seller/activate", "POST", activate, 403);
+const privateCat = (await call("seller/categories", "POST", sampleCat))
+  .category;
+assert.equal((await call("seller/branch", "GET")).summary.orders, 0);
+const theme = {
+  accent: "#125abc",
+  background: "#ffffff",
+  wallpaper: "",
+  banner: "",
+  phone: "0900000000",
+  zalo: "",
+  facebook: "branch",
+  slogan: "Test",
+  footer: "",
+  policy: "",
+  greeting: "",
+};
+await call("seller/branch", "PUT", theme);
+assert.equal(
+  (
+    await call(
+      "shops/[id]",
+      "GET",
+      undefined,
+      200,
+      { id: "new-shop" },
+      "?by=slug",
+    )
+  ).shop.appearance.phone,
+  theme.phone,
+);
+session = seller;
+assert.equal((await call("seller/categories", "GET")).categories.length, 0);
+await call(
+  "seller/categories",
+  "DELETE",
+  undefined,
+  409,
+  {},
+  "?id=" + privateCat.id,
+);
+await call(
+  "seller/categories",
+  "POST",
+  { ...sampleCat, parentId: privateCat.id },
+  409,
+);
+await call(
+  "seller/products/[productId]",
+  "PATCH",
+  { categoryId: privateCat.id },
+  403,
+  { productId: 1 },
+);
+await call("seller/categories", "POST", sampleCat);
+assert.ok(
+  !(await call("seller/products", "GET")).categories.some(
+    (c) => String(c.id) === privateCat.id,
+  ),
+);
+await sql`UPDATE users SET email_verified_at=now() WHERE id=3`;
+const staffEmail = { email: "buyer@example.com" };
+await call("seller/staff", "POST", staffEmail);
+const stockUrl = "?shop=test-shop";
+session = buyer;
+const inventory = (
+  await call("seller/inventory", "GET", undefined, 200, {}, stockUrl)
+).items;
+assert.ok(inventory.length);
+await call("seller/inventory", "GET", undefined, 403, {}, "?shop=other");
+await call(
+  "seller/inventory",
+  "PATCH",
+  { id: "2", previous: 1, stock: 4 },
+  409,
+  {},
+  stockUrl,
+);
+await call(
+  "seller/inventory",
+  "PATCH",
+  { id: inventory[0].id, previous: inventory[0].stock, stock: 8 },
+  200,
+  {},
+  stockUrl,
+);
+await call("seller/branch", "GET", undefined, 403);
+session = seller;
+await call("seller/staff", "DELETE", staffEmail);
+session = buyer;
+await call("seller/inventory", "GET", undefined, 403, {}, stockUrl);
+session = adminSession;
+for (const action of ["shipping", "completed"])
+  await call(
+    "seller/orders",
+    "PATCH",
+    { shopOrderId: cod.shop_order_id, action },
+    200,
+    {},
+    "?managed=1",
+  );
+assert.ok(
+  (await call("admin/shops", "GET")).shops.some((s) => Number(s.revenue) > 0),
+);
 await db.close();
 console.log(
   "Seller workflow passed • PostgreSQL in memory • mocked sessions and SMTP",

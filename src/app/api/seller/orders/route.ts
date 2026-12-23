@@ -47,16 +47,32 @@ export async function PATCH(request: Request) {
   const r = await scope(request);
   if (r.error || !r.sql)
     return Response.json({ error: r.error }, { status: r.status });
-  const id = (await request.json().catch(() => null))?.shopOrderId;
+  const body = await request.json().catch(() => null);
+  const id = body?.shopOrderId;
+  const action = body?.action ?? "confirmed";
+  if (!["confirmed", "shipping", "completed"].includes(action))
+    return Response.json(
+      { error: "Trạng thái không hợp lệ." },
+      { status: 400 },
+    );
+  const previous =
+    action === "shipping"
+      ? "confirmed"
+      : action === "completed"
+        ? "shipping"
+        : "pending";
   if (typeof id !== "string" || !/^\d{1,18}$/.test(id))
     return Response.json({ error: "Mã đơn không hợp lệ." }, { status: 400 });
   const [updated] = await r.sql`
- UPDATE shop_orders so SET status='confirmed'
- WHERE so.id=${id} AND (so.shop_id=${r.shopId ?? null} OR EXISTS(SELECT FROM shops s WHERE s.id=so.shop_id AND s.order_manager_id=${r.managerId})) AND so.status='pending'
- AND EXISTS(SELECT FROM payments p WHERE p.order_id=so.order_id
+ WITH changed AS (UPDATE shop_orders so SET status=${action}
+ WHERE so.id=${id} AND (so.shop_id=${r.shopId ?? null} OR EXISTS(SELECT FROM shops s WHERE s.id=so.shop_id AND s.order_manager_id=${r.managerId})) AND so.status=${previous}
+ AND (${action}::text<>'confirmed' OR EXISTS(SELECT FROM payments p WHERE p.order_id=so.order_id
  AND (p.shop_order_id=so.id OR p.shop_order_id IS NULL)
- AND p.method='cod' AND p.status='pending')
- RETURNING so.id`;
+ AND p.method='cod' AND p.status='pending'))
+ RETURNING so.id,so.order_id), collected AS (
+ UPDATE payments p SET status='paid',paid_at=now() FROM changed c WHERE ${action}::text='completed' AND p.method='cod' AND p.status='pending' AND p.order_id=c.order_id
+ AND (p.shop_order_id=c.id OR (p.shop_order_id IS NULL AND NOT EXISTS(SELECT FROM shop_orders o WHERE o.order_id=c.order_id AND o.id<>c.id AND o.status<>'completed'))))
+ SELECT id FROM changed`;
   return updated
     ? Response.json({ ok: true })
     : Response.json(

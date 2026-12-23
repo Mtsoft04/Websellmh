@@ -1,5 +1,13 @@
 "use client";
 
+import {
+  Overview,
+  Design,
+  BranchCategories,
+  defaults,
+  type Theme,
+} from "./branch";
+import { Inventory, Staff } from "./inventory";
 import ProfileForm from "./profile";
 import PaymentSettings from "./payment-settings";
 import SellerOrders from "./orders";
@@ -9,6 +17,7 @@ import { useState, useEffect, type FormEvent } from "react";
 import styles from "./seller.module.css";
 
 type Shop = {
+  appearance: Theme;
   description: string | null;
   logo_url: string | null;
   cover_url: string | null;
@@ -96,7 +105,7 @@ export default function SellerPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
-  const [tab, setTab] = useState("Sản phẩm");
+  const [tab, setTab] = useState("Tổng quan");
   useEffect(() => {
     function sync() {
       if (location.hash === "#orders") setTab("Đơn hàng");
@@ -231,7 +240,8 @@ export default function SellerPage() {
     });
   }
   return (
-    <main className={styles.workspace}>
+    <main data-dashboard className={styles.workspace}>
+      <Link href="/">← ShopSell</Link>
       <header>
         <div>
           <small>SHOPSELL / KÊNH NGƯỜI BÁN</small>
@@ -354,11 +364,18 @@ export default function SellerPage() {
       ) : (
         <>
           <p className={styles.notice}>
-            Shop đã được duyệt thành công. Bạn có thể đăng sản phẩm và tạo
-            voucher.
+            <Link href={"/shop/" + shop.slug + "/admin"}>
+              Dashboard chi nhánh · /shop/{shop.slug}/admin
+            </Link>
           </p>
           <nav>
             {[
+              "Tổng quan",
+              "Khách hàng",
+              "Kho hàng",
+              "Nhân viên",
+              "Danh mục",
+              "Giao diện",
               "Hồ sơ shop",
               "Sản phẩm",
               "Đăng sản phẩm",
@@ -383,7 +400,20 @@ export default function SellerPage() {
               </button>
             ))}
           </nav>
-          {tab === "Hồ sơ shop" ? (
+          {tab === "Kho hàng" ? (
+            <Inventory slug={shop.slug} />
+          ) : tab === "Nhân viên" ? (
+            <Staff slug={shop.slug} />
+          ) : tab === "Tổng quan" || tab === "Khách hàng" ? (
+            <Overview clients={tab === "Khách hàng"} />
+          ) : tab === "Danh mục" ? (
+            <BranchCategories reload={() => void load()} />
+          ) : tab === "Giao diện" ? (
+            <Design
+              value={{ ...defaults, ...shop.appearance }}
+              saved={(appearance) => setShop({ ...shop, appearance })}
+            />
+          ) : tab === "Hồ sơ shop" ? (
             <ProfileForm
               shop={shop}
               onSave={(profile) => setShop({ ...shop, ...profile })}

@@ -47,7 +47,7 @@ export async function GET() {
     ORDER BY p.updated_at DESC
   `;
   const categories =
-    await result.sql`SELECT id,name FROM categories WHERE slug NOT IN ('giay','balo','dong-ho') ORDER BY name`;
+    await result.sql`SELECT id,name FROM categories WHERE (shop_id IS NULL OR shop_id=${result.shopId}) AND slug NOT IN ('giay','balo','dong-ho') ORDER BY name`;
   return NextResponse.json({ products, categories });
 }
 
@@ -104,6 +104,15 @@ export async function POST(request: Request) {
       { status: 400 },
     );
 
+  if (
+    !(
+      await result.sql`SELECT id FROM categories WHERE id=${parsed.data.categoryId} AND (shop_id IS NULL OR shop_id=${result.shopId})`
+    ).length
+  )
+    return Response.json(
+      { error: "Danh mục không thuộc chi nhánh." },
+      { status: 403 },
+    );
   const [shop] = await result.sql`
     SELECT id, status FROM shops WHERE owner_id = ${Number(result.userId)}
   `;
