@@ -378,7 +378,7 @@ export default function ProductDetail({ slug }: { slug: string }) {
                   <strong>{price(Number(selected.price) * quantity)}</strong>
                 </p>
               )}
-              <div className={styles.actions}>
+              <div className={styles.actions} data-purchase-actions>
                 <button disabled={!limit || busy} onClick={add}>
                   {busy ? "Đang thêm…" : "Thêm vào giỏ"}
                 </button>

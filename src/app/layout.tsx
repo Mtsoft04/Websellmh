@@ -1,3 +1,6 @@
+import Support from "./support";
+import { Suspense } from "react";
+import Activity from "./san-pham/activity";
 import Link from "next/link";
 import { HeaderSession } from "./account";
 import Footer from "./footer";
@@ -104,6 +107,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             className="wrap flex flex-wrap gap-5 py-7 text-sm"
           >
             <strong>ShopSell</strong>
+            <Suspense fallback={null}>
+              <Activity />
+            </Suspense>
             <Link href="/san-pham">Sản phẩm</Link>
             <Link href="/don-hang">Đơn hàng</Link>
             <Link href="/dang-ky">Đăng ký</Link>
@@ -111,6 +117,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </nav>
         </div>
         <Footer />
+        <Support />
       </body>
     </html>
   );

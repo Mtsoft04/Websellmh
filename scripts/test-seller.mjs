@@ -697,6 +697,20 @@ await call(
   "?managed=1",
 );
 assert.ok((await managed()).orders.every((o) => o.status === "confirmed"));
+const feed = (await call("activity", "GET")).items;
+assert.ok(feed.length >= 20);
+assert.ok(
+  feed.every(
+    (item) => item.shop_slug && item.slug && item.shop_name && item.name,
+  ),
+);
+assert.deepEqual(Object.keys(feed[0]).sort(), [
+  "image_url",
+  "name",
+  "shop_name",
+  "shop_slug",
+  "slug",
+]);
 await db.close();
 console.log(
   "Seller workflow passed • PostgreSQL in memory • mocked sessions and SMTP",

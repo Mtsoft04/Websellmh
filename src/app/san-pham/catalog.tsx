@@ -1,6 +1,5 @@
 "use client";
 
-import Activity from "./activity";
 import Link from "next/link";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
@@ -88,7 +87,6 @@ export default function Catalog({
   }
   return (
     <>
-      {products?.length ? <Activity items={products} /> : null}
       {!preview && (
         <>
           <nav
