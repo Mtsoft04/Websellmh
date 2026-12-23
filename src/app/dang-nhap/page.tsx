@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { signIn } from "next-auth/react";
+import { getSession, signIn } from "next-auth/react";
 import { FormEvent, useState } from "react";
 
 export default function LoginPage() {
@@ -19,8 +19,9 @@ export default function LoginPage() {
     setBusy(true);
     setMessage("");
     const result = await signIn("password", { identifier, password, redirect: false });
-    if (!result?.error) {
+    if (result?.ok && !result.error && (await getSession())?.user?.id) {
       router.replace("/");
+      router.refresh();
       return;
     }
     setMessage("Đăng nhập thất bại.");
@@ -45,8 +46,9 @@ export default function LoginPage() {
     setBusy(true);
     setMessage("");
     const result = await signIn("otp", { phone, code, redirect: false });
-    if (!result?.error) {
+    if (result?.ok && !result.error && (await getSession())?.user?.id) {
       router.replace("/");
+      router.refresh();
       return;
     }
     setMessage("OTP không hợp lệ.");

@@ -1,4 +1,6 @@
 import Link from "next/link";
+import Account from "./account";
+import Footer from "./footer";
 import "./globals.css";
 
 export const metadata = {
@@ -27,12 +29,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </form>
         <Link href="/don-hang" className="orders">Đơn hàng</Link>
         <Link href="/gio-hang" aria-label="Giỏ hàng"><Icon path="M2 3h3l3 13h11l3-9H6 M10 20a1 1 0 11-2 0 1 1 0 012 0m10 0a1 1 0 11-2 0 1 1 0 012 0"/><span>Giỏ hàng</span></Link>
-        <Link href="/dang-nhap" className="login"><Icon path="M16 7a4 4 0 11-8 0 4 4 0 018 0M4 21a8 7 0 0116 0"/>Đăng nhập</Link>
+        <Account><Icon path="M16 7a4 4 0 11-8 0 4 4 0 018 0M4 21a8 7 0 0116 0"/></Account>
       </div>
     </header>
     {children}
-    <footer className="border-t bg-white"><nav className="wrap flex flex-wrap gap-5 py-7 text-sm">
+    <div className="border-t bg-white"><nav aria-label="ShopSell" className="wrap flex flex-wrap gap-5 py-7 text-sm">
       <strong>ShopSell</strong><Link href="/san-pham">Sản phẩm</Link><Link href="/don-hang">Đơn hàng</Link><Link href="/dang-ky">Đăng ký</Link><Link href="/nguoi-ban">Kênh người bán</Link>
-    </nav></footer>
+    </nav></div>
+    <Footer />
   </body></html>
 }

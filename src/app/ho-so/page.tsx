@@ -1,0 +1,36 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { Suspense } from "react";
+import { auth } from "@/auth";
+import { Logout } from "../account";
+
+async function Profile() {
+  const session = await auth();
+  if (!session?.user?.id) redirect("/dang-nhap");
+  const { name, email } = session.user;
+
+  return (
+    <section className="mt-5 rounded-xl border p-6">
+      <dl className="space-y-4 wrap-anywhere">
+        <div>
+          <dt className="text-sm text-slate-600">Tên hiển thị</dt>
+          <dd className="font-semibold">{name || "Người dùng"}</dd>
+        </div>
+        {email && <div><dt className="text-sm text-slate-600">Email</dt><dd>{email}</dd></div>}
+      </dl>
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t pt-5">
+        <Link href="/don-hang" className="text-blue-700">Đơn hàng của tôi</Link>
+        <Logout />
+      </div>
+    </section>
+  );
+}
+
+export default function ProfilePage() {
+  return (
+    <main className="mx-auto max-w-xl px-4 py-10">
+      <h1 className="text-2xl font-bold">Hồ sơ của tôi</h1>
+      <Suspense fallback={<p>Đang tải hồ sơ…</p>}><Profile /></Suspense>
+    </main>
+  );
+}

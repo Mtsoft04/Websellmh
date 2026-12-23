@@ -1,0 +1,61 @@
+@font-face {
+  font-family: "Be Vietnam Pro";
+  src: url("/fonts/be-vietnam-regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Be Vietnam Pro";
+  src: url("/fonts/be-vietnam-bold.ttf") format("truetype");
+  font-weight: 700;
+  font-display: swap;
+}
+
+.footer {
+  padding: 48px 0 32px;
+  background: #1565c0;
+  color: white;
+  font: 400 15px/1.65 "Be Vietnam Pro", system-ui, sans-serif;
+  overflow-wrap: anywhere;
+  border-top: 1px solid rgb(255 255 255 / 25%);
+}
+
+.grid, .copyright {
+  max-width: 1160px;
+  padding-inline: 24px;
+  margin-inline: auto;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1.5fr 1.2fr 1fr 1fr;
+  gap: 32px;
+}
+
+.footer a:hover, .footer a:focus-visible {
+  color: white;
+  text-decoration: underline;
+  outline-color: white;
+}
+
+.footer p { margin-top: 8px; }
+.footer .english { margin-top: 2px; font-size: 13px; letter-spacing: .02em; }
+.footer h2 { margin-bottom: 10px; font-size: 15px; font-weight: 700; }
+.footer ul { display: grid; gap: 6px; }
+.grid nav:last-child li:last-child { margin-top: 4px; }
+
+.copyright {
+  margin-top: 32px;
+  padding-top: 20px;
+  border-top: 1px solid rgb(255 255 255 / 25%);
+  font-size: 14px;
+}
+
+@media (max-width: 900px) {
+  .grid { grid-template-columns: 1fr 1fr; }
+}
+
+@media (max-width: 560px) {
+  .grid { grid-template-columns: 1fr; }
+}
