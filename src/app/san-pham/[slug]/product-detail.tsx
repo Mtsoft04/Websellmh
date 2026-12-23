@@ -312,65 +312,85 @@ export default function ProductDetail({ slug }: { slug: string }) {
               })}
             </div>
           </fieldset>
-          <div className={styles.quantity}>
-            <strong>Số lượng</strong>
-            <div>
-              <button
-                disabled={busy || quantity <= 1}
-                aria-label="Giảm số lượng"
-                onClick={() => setQuantity(quantity - 1)}
+          {!limit && images[0]?.url.startsWith("/fashion/") ? (
+            <div className="rounded-xl bg-blue-50 p-4">
+              <strong>Chưa mở bán</strong>
+              <p className="mt-1 text-sm">
+                Bạn có thể xem thêm các thiết kế khác trong bộ sưu tập.
+              </p>
+              <Link
+                href={"/shop/" + product.shop_slug}
+                className="mt-3 inline-block font-semibold text-blue-700"
               >
-                −
-              </button>
-              <input
-                aria-label="Số lượng"
-                type="number"
-                min={1}
-                max={limit}
-                disabled={busy || !limit}
-                value={limit ? quantity : 0}
-                onChange={(e) =>
-                  setQuantity(
-                    Math.max(
-                      1,
-                      Math.min(limit, Math.floor(Number(e.target.value) || 1)),
-                    ),
-                  )
-                }
-              />
-              <button
-                disabled={busy || quantity >= limit}
-                aria-label="Tăng số lượng"
-                onClick={() => setQuantity(quantity + 1)}
-              >
-                +
-              </button>
+                Xem bộ sưu tập của {product.shop_name} →
+              </Link>
             </div>
-            <small>
-              {limit ? "Còn " + selected?.stock + " sản phẩm" : "Hết hàng"}
-            </small>
-          </div>
-          {quantity > 1 && selected && (
-            <p>
-              Tạm tính{" "}
-              <strong>{price(Number(selected.price) * quantity)}</strong>
-            </p>
+          ) : (
+            <>
+              <div className={styles.quantity}>
+                <strong>Số lượng</strong>
+                <div>
+                  <button
+                    disabled={busy || quantity <= 1}
+                    aria-label="Giảm số lượng"
+                    onClick={() => setQuantity(quantity - 1)}
+                  >
+                    −
+                  </button>
+                  <input
+                    aria-label="Số lượng"
+                    type="number"
+                    min={1}
+                    max={limit}
+                    disabled={busy || !limit}
+                    value={limit ? quantity : 0}
+                    onChange={(e) =>
+                      setQuantity(
+                        Math.max(
+                          1,
+                          Math.min(
+                            limit,
+                            Math.floor(Number(e.target.value) || 1),
+                          ),
+                        ),
+                      )
+                    }
+                  />
+                  <button
+                    disabled={busy || quantity >= limit}
+                    aria-label="Tăng số lượng"
+                    onClick={() => setQuantity(quantity + 1)}
+                  >
+                    +
+                  </button>
+                </div>
+                <small>
+                  {limit ? "Còn " + selected?.stock + " sản phẩm" : "Hết hàng"}
+                </small>
+              </div>
+              {quantity > 1 && selected && (
+                <p>
+                  Tạm tính{" "}
+                  <strong>{price(Number(selected.price) * quantity)}</strong>
+                </p>
+              )}
+              <div className={styles.actions}>
+                <button disabled={!limit || busy} onClick={add}>
+                  {busy ? "Đang thêm…" : "Thêm vào giỏ"}
+                </button>
+                <button
+                  disabled={!limit || busy}
+                  onClick={() =>
+                    router.push(
+                      "/don-hang?variant=" + selected?.id + "&qty=" + quantity,
+                    )
+                  }
+                >
+                  Mua ngay
+                </button>
+              </div>
+            </>
           )}
-          <div className={styles.actions}>
-            <button disabled={!limit || busy} onClick={add}>
-              {busy ? "Đang thêm…" : "Thêm vào giỏ"}
-            </button>
-            <button
-              disabled={!limit || busy}
-              onClick={() =>
-                router.push(
-                  "/don-hang?variant=" + selected?.id + "&qty=" + quantity,
-                )
-              }
-            >
-              Mua ngay
-            </button>
-          </div>
           {message && (
             <p role="status" className="text-sm">
               {message}{" "}

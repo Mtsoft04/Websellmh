@@ -87,6 +87,22 @@ export function Success({
   receipt: Receipt;
   show: (id?: string) => void;
 }) {
+  const [placed, setPlaced] = useState<Order>();
+  const [revision, refresh] = useState(0);
+  useEffect(() => {
+    if (!receipt.hasQr) return;
+    const c = new AbortController();
+    fetch("/api/orders", { cache: "no-store", signal: c.signal })
+      .then((r) => r.json())
+      .then((data) => {
+        if (!c.signal.aborted)
+          setPlaced(
+            data.orders.find((o: Order) => o.id === String(receipt.orderId)),
+          );
+      })
+      .catch(() => {});
+    return () => c.abort();
+  }, [receipt.hasQr, receipt.orderId, revision]);
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     title.current?.focus();
@@ -115,7 +131,7 @@ export function Success({
         </h1>
         <p className="mt-2 text-sm text-slate-600">
           {receipt.hasQr
-            ? "Vui lòng mở mã QR và chuyển tiền cho từng shop đã chọn."
+            ? "Kiểm tra số tiền và người nhận trước khi chuyển khoản cho từng shop."
             : "ShopSell đã nhận đơn và đang chờ shop xác nhận."}
         </p>
         <h2 className="mt-8 font-semibold uppercase tracking-wide">
@@ -135,12 +151,25 @@ export function Success({
             <Row label="Số tiền cần trả" value={money(receipt.total)} />
           </div>
         </dl>
+        {placed?.shop_orders.map((s) =>
+          s.payment &&
+          s.payment.method !== "cod" &&
+          s.status !== "cancelled" ? (
+            <div className="mb-5 text-left" key={s.shopOrderId}>
+              <h3 className="font-bold">{s.shopName}</h3>
+              <PaymentPanel
+                payment={s.payment}
+                refresh={() => refresh((n) => n + 1)}
+              />
+            </div>
+          ) : null,
+        )}
         <div className="grid gap-3">
           <button
             className={primary}
             onClick={() => show(String(receipt.orderId))}
           >
-            {receipt.hasQr
+            {receipt.hasQr && !placed
               ? "Xem mã QR và thanh toán"
               : "Xem chi tiết đơn hàng"}
           </button>

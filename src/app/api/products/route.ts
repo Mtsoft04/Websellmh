@@ -56,7 +56,7 @@ export async function GET(request: Request) {
         JOIN shop_orders so ON so.id=oi.shop_order_id AND so.status='completed'
         LEFT JOIN reviews r ON r.order_item_id=oi.id WHERE pv.product_id=p.id
       ) stats ON true
-      WHERE p.status = 'active' AND s.status = 'approved' AND v.is_active = TRUE
+      WHERE c.slug NOT IN ('giay','balo','dong-ho') AND p.status = 'active' AND s.status = 'approved' AND v.is_active = TRUE
         AND (${similar}::text IS NULL OR (p.slug<>${similar} AND (p.category_id IN (SELECT category_id FROM origin) OR p.shop_id IN (SELECT shop_id FROM origin))))
         AND (${shop ?? null}::text IS NULL OR s.slug=${shop ?? null})
         AND (${q ?? null}::text IS NULL OR p.name ILIKE '%' || ${q ?? ""} || '%')
@@ -67,13 +67,13 @@ export async function GET(request: Request) {
         AND (${minPrice ?? null}::numeric IS NULL OR v.price >= ${minPrice ?? null})
         AND (${maxPrice ?? null}::numeric IS NULL OR v.price <= ${maxPrice ?? null})
       GROUP BY p.id, p.name, p.slug, p.created_at,s.name,s.slug,stats.rating,stats.sold
-      ORDER BY (p.category_id IN (SELECT category_id FROM origin)) DESC,p.created_at DESC, p.id DESC LIMIT ${similar ? 8 : null}
+      ORDER BY (p.category_id IN (SELECT category_id FROM origin)) DESC,(sum(v.stock)>0) DESC,p.created_at DESC, p.id DESC LIMIT ${similar ? 8 : null}
     `;
     const categories = similar
       ? []
       : shop
-        ? await sql`SELECT DISTINCT c.name FROM categories c JOIN products p ON p.category_id=c.id JOIN shops s ON s.id=p.shop_id WHERE s.slug=${shop} AND s.status='approved' AND p.status='active' AND EXISTS(SELECT FROM product_variants v WHERE v.product_id=p.id AND v.is_active) ORDER BY c.name`
-        : await sql`SELECT name FROM categories ORDER BY name`;
+        ? await sql`SELECT DISTINCT c.name FROM categories c JOIN products p ON p.category_id=c.id JOIN shops s ON s.id=p.shop_id WHERE c.slug NOT IN ('giay','balo','dong-ho') AND s.slug=${shop} AND s.status='approved' AND p.status='active' AND EXISTS(SELECT FROM product_variants v WHERE v.product_id=p.id AND v.is_active) ORDER BY c.name`
+        : await sql`SELECT name FROM categories WHERE slug NOT IN ('giay','balo','dong-ho') ORDER BY name`;
     return NextResponse.json({
       products,
       categories: categories.map((c) => c.name),

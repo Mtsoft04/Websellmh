@@ -64,6 +64,7 @@ function Checkout({ onSuccess }: { onSuccess: (r: Receipt) => void }) {
       shopId: number;
       name: string;
       amount: number;
+      own: boolean;
       options: { id: string; provider: string; method: string }[];
     }[];
     buyerEmail: string;
@@ -251,23 +252,65 @@ function Checkout({ onSuccess }: { onSuccess: (r: Receipt) => void }) {
           <fieldset className="grid gap-3 border-t pt-3" disabled={busy}>
             <legend className="font-semibold">Phương thức thanh toán</legend>
             {quote.groups.map((g) => (
-              <label key={g.shopId} className="grid gap-2">
-                {g.name} · {g.amount.toLocaleString("vi-VN")} ₫
-                <select
-                  className="rounded-lg border p-3"
-                  value={choices[g.shopId] ?? "cod"}
-                  onChange={(e) =>
-                    setChoices({ ...choices, [g.shopId]: e.target.value })
-                  }
-                >
-                  <option value="cod">Thanh toán khi nhận hàng (COD)</option>
-                  {g.options.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      QR {a.provider}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <section
+                key={g.shopId}
+                className="grid gap-3 rounded-xl border bg-white p-4"
+              >
+                <strong>
+                  {g.name} · {g.amount.toLocaleString("vi-VN")} ₫
+                </strong>
+                <label className="flex items-center gap-2">
+                  <input
+                    type="radio"
+                    name={"method-" + g.shopId}
+                    checked={!choices[g.shopId] || choices[g.shopId] === "cod"}
+                    onChange={() =>
+                      setChoices({ ...choices, [g.shopId]: "cod" })
+                    }
+                  />
+                  Thanh toán khi nhận hàng (COD)
+                </label>
+                <label className="flex items-center gap-2 font-semibold text-blue-800">
+                  <input
+                    type="radio"
+                    name={"method-" + g.shopId}
+                    disabled={!g.options.length}
+                    checked={g.options.some((a) => a.id === choices[g.shopId])}
+                    onChange={() =>
+                      setChoices({ ...choices, [g.shopId]: g.options[0].id })
+                    }
+                  />
+                  Thanh toán online bằng QR
+                </label>
+                {!g.options.length ? (
+                  <p className="text-sm text-slate-600">
+                    {!g.amount
+                      ? "Không có khoản cần chuyển."
+                      : g.own
+                        ? "Bạn đang mua từ chính shop của mình. Hãy dùng tài khoản khách để chuyển khoản."
+                        : "Shop chưa bật tài khoản nhận tiền online."}
+                  </p>
+                ) : (
+                  g.options.some((a) => a.id === choices[g.shopId]) && (
+                    <select
+                      aria-label={"Tài khoản nhận tiền của " + g.name}
+                      className="w-full rounded-lg border p-3"
+                      value={choices[g.shopId]}
+                      onChange={(e) =>
+                        setChoices({ ...choices, [g.shopId]: e.target.value })
+                      }
+                    >
+                      {g.options.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.method === "momo"
+                            ? "Ví MoMo"
+                            : "VietQR · " + a.provider}
+                        </option>
+                      ))}
+                    </select>
+                  )
+                )}
+              </section>
             ))}
             {hasQr && (
               <>

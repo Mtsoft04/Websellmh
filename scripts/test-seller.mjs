@@ -379,7 +379,12 @@ const before = await stocks();
 session = { user: { id: "1" } };
 await cancel(multi.id, 404);
 session = { user: { id: "3" } };
-await sql`UPDATE shop_orders SET status='confirmed' WHERE order_id=${multi.id} AND shop_id=2`;
+const acceptOrder = { shopOrderId: sellerOrders[0].shop_order_id };
+await call("seller/orders", "PATCH", acceptOrder, 403);
+session = { user: { id: "1" } };
+await call("seller/orders", "PATCH", acceptOrder);
+await call("seller/orders", "PATCH", acceptOrder, 409);
+session = { user: { id: "3" } };
 await cancel(multi.id, 409);
 await sql`UPDATE shop_orders SET status='pending' WHERE order_id=${multi.id}`;
 await sql`UPDATE payments SET status='paid' WHERE order_id=${single.id}`;
@@ -493,6 +498,18 @@ const act = (id, action, status = 200) =>
     { id },
   );
 session = seller;
+await call(
+  "seller/orders",
+  "PATCH",
+  { shopOrderId: qrOrder.shop_orders[0].shopOrderId },
+  409,
+);
+await call(
+  "seller/orders",
+  "PATCH",
+  { shopOrderId: qrOrder.shop_orders[1].shopOrderId },
+  409,
+);
 await configure("bank_transfer", "5566778899");
 await act(first.id, "confirm", 409);
 session = buyer;
@@ -558,6 +575,30 @@ const stopped = (await call("orders", "GET")).orders.find(
 await act(stopped.shop_orders[0].payment.id, "report", 409);
 console.log(
   "QR checkout, review, notifications, shop isolation, confirmation and cancellation passed",
+);
+for (let i = 0; i < 2; i++) await db.exec(read("migrations/007-fashion.sql"));
+const showcase = await call(
+  "products",
+  "GET",
+  undefined,
+  200,
+  {},
+  "?shop=bo-suu-tap-1",
+);
+assert.equal(showcase.products.length, 20);
+assert.ok(
+  showcase.products.every(
+    (p) =>
+      Number(p.stock) === 0 && readFileSync("public" + p.image_url).length > 0,
+  ),
+);
+assert.equal(
+  (
+    await db.query(
+      "SELECT count(*)::int n FROM products WHERE slug LIKE 'bst-%'",
+    )
+  ).rows[0].n,
+  400,
 );
 await db.close();
 console.log(

@@ -125,7 +125,7 @@ export function PaymentPanel({
                     disabled={busy}
                     onClick={() => act("confirm")}
                   >
-                    Xác nhận đã nhận đủ tiền
+                    Xác nhận đã nhận đủ tiền và nhận đơn
                   </button>
                   <button
                     disabled={busy}

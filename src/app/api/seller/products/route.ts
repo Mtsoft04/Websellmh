@@ -47,7 +47,7 @@ export async function GET() {
     ORDER BY p.updated_at DESC
   `;
   const categories =
-    await result.sql`SELECT id,name FROM categories ORDER BY name`;
+    await result.sql`SELECT id,name FROM categories WHERE slug NOT IN ('giay','balo','dong-ho') ORDER BY name`;
   return NextResponse.json({ products, categories });
 }
 

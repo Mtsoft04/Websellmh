@@ -145,12 +145,15 @@ export async function POST(request: Request) {
       shopId: number;
     }> = [];
 
-    const shops = new Map<number, { name: string; email: string | null }>();
+    const shops = new Map<
+      number,
+      { name: string; own: boolean; email: string | null }
+    >();
     for (const cartItem of cartResult.rows) {
       const variantResult = await client.query(
         `SELECT v.id, v.price, v.stock, v.color, v.size,
                 p.name AS product_name, p.status AS product_status, p.shop_id,
-                s.status AS shop_status,s.name AS shop_name,coalesce(nullif(s.contact_email,''),u.email::text) AS contact
+                s.owner_id,s.status AS shop_status,s.name AS shop_name,coalesce(nullif(s.contact_email,''),u.email::text) AS contact
          FROM product_variants v
          JOIN products p ON p.id = v.product_id
          JOIN shops s ON s.id = p.shop_id
@@ -171,6 +174,7 @@ export async function POST(request: Request) {
         throw new Error("Tồn kho không đủ.");
       shops.set(Number(variant.shop_id), {
         name: variant.shop_name,
+        own: String(variant.owner_id) === String(userId),
         email: variant.contact,
       });
       lines.push({
@@ -232,7 +236,13 @@ export async function POST(request: Request) {
         (shopId === discountedShop ? discount : 0);
       const options =
         amount > 0 ? accounts.filter((a) => Number(a.shop_id) === shopId) : [];
-      return { shopId, name: shops.get(shopId)!.name, amount, options };
+      return {
+        shopId,
+        name: shops.get(shopId)!.name,
+        own: shops.get(shopId)!.own,
+        amount,
+        options,
+      };
     });
     const choices = parsed.data.choices;
     const selected = groups.map((group) => ({

@@ -38,6 +38,13 @@ try {
         "utf8",
       ),
     );
+  if (process.argv.includes("--demo"))
+    await pool.query(
+      readFileSync(
+        new URL("../migrations/007-fashion.sql", import.meta.url),
+        "utf8",
+      ),
+    );
   console.log("Đã cập nhật cơ sở dữ liệu người bán.");
 } catch (e) {
   console.error(

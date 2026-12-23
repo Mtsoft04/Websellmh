@@ -4,12 +4,12 @@ import Banner from "./banner";
 import Catalog from "./san-pham/catalog";
 
 const groups = [
-  ["tee", "Áo thun"],
-  ["jacket", "Áo khoác"],
-  ["jeans", "Quần jeans"],
-  ["shoe", "Giày"],
-  ["bag", "Balo"],
-  ["watch", "Đồng hồ"],
+  ["d84.webp", "Áo thun"],
+  ["d83.webp", "Áo sơ mi"],
+  ["d162.webp", "Váy xòe"],
+  ["f3.png", "Áo khoác"],
+  ["f19.png", "Áo thể thao"],
+  ["d177.webp", "Đầm hoa"],
 ];
 
 export default function Home() {
@@ -28,7 +28,7 @@ export default function Home() {
               href={{ pathname: "/san-pham", query: { category: label } }}
             >
               <Image
-                src={`/${image}.webp`}
+                src={`/fashion/${image}`}
                 alt=""
                 width={480}
                 height={480}
@@ -45,9 +45,6 @@ export default function Home() {
           <Link href="/san-pham">Xem tất cả →</Link>
         </div>
         <Catalog preview />
-        <Link className="mt-6 inline-block text-blue-700" href="/demo">
-          Khám phá 20 gian hàng mẫu →
-        </Link>
       </section>
     </main>
   );

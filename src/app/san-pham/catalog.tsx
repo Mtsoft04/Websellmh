@@ -33,6 +33,7 @@ export default function Catalog({
 }) {
   const [products, setProducts] = useState<Product[]>();
   const [categories, setCategories] = useState<string[]>([]);
+  const [limit, setLimit] = useState(24);
   const [sort, setSort] = useState("new");
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -180,7 +181,7 @@ export default function Catalog({
         </p>
       ) : (
         <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-          {ordered?.slice(0, preview ? 8 : undefined).map((p) => (
+          {ordered?.slice(0, preview ? 8 : limit).map((p) => (
             <article
               className="group relative overflow-hidden rounded-2xl bg-white border transition-shadow hover:shadow-lg"
               key={p.id}
@@ -192,7 +193,7 @@ export default function Catalog({
                     alt=""
                     fill
                     unoptimized
-                    className="object-cover transition-transform duration-300 group-hover:scale-105"
+                    className="bg-white object-contain p-2 transition-transform duration-300 group-hover:scale-105"
                   />
                 ) : (
                   "Chưa có ảnh"
@@ -223,7 +224,9 @@ export default function Catalog({
                   {p.rating && <b className="text-amber-700">★ {p.rating}</b>}
                   <span>
                     {Number(p.stock) === 0
-                      ? "Hết hàng"
+                      ? p.image_url?.startsWith("/fashion/")
+                        ? "Chưa mở bán"
+                        : "Hết hàng"
                       : Number(p.sold) > 0
                         ? "Đã bán " + p.sold
                         : "Còn hàng"}
@@ -237,6 +240,14 @@ export default function Catalog({
               </div>
             </article>
           ))}
+          {!preview && products.length > limit && (
+            <button
+              className="col-span-full mx-auto my-5 rounded-xl border bg-white px-6 py-3 font-semibold text-blue-700"
+              onClick={() => setLimit((n) => n + 24)}
+            >
+              Xem thêm sản phẩm
+            </button>
+          )}
         </div>
       )}
     </>
