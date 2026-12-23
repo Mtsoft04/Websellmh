@@ -1,11 +1,17 @@
 "use client";
 
+import ProfileForm from "./profile";
+import PaymentSettings from "./payment-settings";
+import SellerOrders from "./orders";
 import Link from "next/link";
 import Image from "next/image";
 import { useState, useEffect, type FormEvent } from "react";
 import styles from "./seller.module.css";
 
 type Shop = {
+  description: string | null;
+  logo_url: string | null;
+  cover_url: string | null;
   name: string;
   slug: string;
   status: string;
@@ -91,6 +97,20 @@ export default function SellerPage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
   const [tab, setTab] = useState("Sản phẩm");
+  useEffect(() => {
+    function sync() {
+      if (location.hash === "#orders") setTab("Đơn hàng");
+    }
+    const show = () => setTab("Đơn hàng");
+    window.addEventListener("seller-orders", show);
+    window.addEventListener("hashchange", sync);
+    const frame = requestAnimationFrame(sync);
+    return () => {
+      window.removeEventListener("seller-orders", show);
+      window.removeEventListener("hashchange", sync);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [keys, setKeys] = useState([0]);
@@ -217,7 +237,19 @@ export default function SellerPage() {
           <small>SHOPSELL / KÊNH NGƯỜI BÁN</small>
           <h1>{shop?.name ?? "Mở gian hàng"}</h1>
         </div>
-        {shop && <div>{shop.followers} người theo dõi</div>}
+        {shop && (
+          <div>
+            {shop.followers} người theo dõi
+            {shop.status === "approved" && (
+              <Link
+                className="block text-white! underline"
+                href={"/shop/" + shop.slug}
+              >
+                Xem gian hàng →
+              </Link>
+            )}
+          </div>
+        )}
       </header>
       {message && (
         <p role="status" className={styles.notice}>
@@ -326,7 +358,14 @@ export default function SellerPage() {
             voucher.
           </p>
           <nav>
-            {["Sản phẩm", "Đăng sản phẩm", "Voucher"].map((label) => (
+            {[
+              "Hồ sơ shop",
+              "Sản phẩm",
+              "Đăng sản phẩm",
+              "Đơn hàng",
+              "Thanh toán",
+              "Voucher",
+            ].map((label) => (
               <button
                 key={label}
                 aria-pressed={label === tab}
@@ -344,7 +383,16 @@ export default function SellerPage() {
               </button>
             ))}
           </nav>
-          {tab === "Sản phẩm" ? (
+          {tab === "Hồ sơ shop" ? (
+            <ProfileForm
+              shop={shop}
+              onSave={(profile) => setShop({ ...shop, ...profile })}
+            />
+          ) : tab === "Thanh toán" ? (
+            <PaymentSettings />
+          ) : tab === "Đơn hàng" ? (
+            <SellerOrders />
+          ) : tab === "Sản phẩm" ? (
             <section>
               <h2>Danh sách sản phẩm ({products.length})</h2>
               {!products.length && (

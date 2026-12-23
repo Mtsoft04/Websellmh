@@ -1,0 +1,25 @@
+import { requireSeller } from "@/lib/seller";
+
+export async function GET() {
+  const result = await requireSeller();
+  if (result.error || !result.sql)
+    return Response.json({ error: result.error }, { status: result.status });
+  const orders = await result.sql`
+ SELECT o.id,o.created_at,so.id::text AS shop_order_id,
+ (SELECT json_build_object('id',p.id::text,'amount',p.amount,'method',p.method,'status',p.status,'reported',p.reported_at IS NOT NULL,'note',p.review_note,
+ 'provider',a.provider,'holder',a.holder,'number',a.account_number,'reference','SS'||o.id||'S'||so.id)
+ FROM payments p LEFT JOIN shop_payment_accounts a ON a.id=p.account_id WHERE p.shop_order_id=so.id) AS payment,o.recipient_name,o.recipient_phone,o.shipping_address,so.status,
+   sum(i.unit_price*i.quantity)+so.shipping_fee-coalesce(max(d.discount),0) AS total,
+   coalesce(max(d.discount),0) AS discount,
+   json_agg(json_build_object('name',i.product_name,'color',i.color,'size',i.size,'price',i.unit_price,'quantity',i.quantity) ORDER BY i.id) AS items
+ FROM shop_orders so JOIN orders o ON o.id=so.order_id
+ JOIN order_items i ON i.shop_order_id=so.id
+ LEFT JOIN (SELECT vu.order_id,vu.discount,v.shop_id FROM voucher_uses vu JOIN shop_vouchers v ON v.id=vu.voucher_id) d
+ ON d.order_id=o.id AND d.shop_id=so.shop_id
+ WHERE so.shop_id=${result.shopId}
+ GROUP BY o.id,so.id ORDER BY o.created_at DESC`;
+  return Response.json(
+    { orders },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
+}

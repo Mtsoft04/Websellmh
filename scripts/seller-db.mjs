@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
-import { Pool } from "@neondatabase/serverless";
+import WebSocket from "ws";
+import { Pool, neonConfig } from "@neondatabase/serverless";
 import env from "@next/env";
+neonConfig.webSocketConstructor = WebSocket;
 env.loadEnvConfig(process.cwd());
 if (!process.env.DATABASE_URL) throw Error("Thiếu DATABASE_URL");
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -8,6 +10,18 @@ try {
   await pool.query(
     readFileSync(
       new URL("../migrations/001-seller.sql", import.meta.url),
+      "utf8",
+    ),
+  );
+  await pool.query(
+    readFileSync(
+      new URL("../migrations/003-shop-payments.sql", import.meta.url),
+      "utf8",
+    ),
+  );
+  await pool.query(
+    readFileSync(
+      new URL("../migrations/004-shop-profile.sql", import.meta.url),
       "utf8",
     ),
   );

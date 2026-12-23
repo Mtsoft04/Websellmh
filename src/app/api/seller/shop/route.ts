@@ -77,7 +77,7 @@ export async function GET() {
     return Response.json({ error: "Bạn cần đăng nhập." }, { status: 401 });
   const sql = neon(process.env.DATABASE_URL!);
   const [shop] =
-    await sql`SELECT s.id,s.name,s.slug,s.description,s.status,s.logo_url,s.created_at,s.contact_email,s.mail_sent_at,
+    await sql`SELECT s.id,s.name,s.slug,s.description,s.status,s.logo_url,s.cover_url,s.created_at,s.contact_email,s.mail_sent_at,
  (SELECT count(*) FROM shop_followers f WHERE f.shop_id=s.id) AS followers
  FROM shops s WHERE owner_id=${session.user.id}`;
   return Response.json({ shop: shop ?? null, email: session.user.email });

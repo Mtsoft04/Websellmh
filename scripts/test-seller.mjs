@@ -1,3 +1,4 @@
+import QRCode from "qrcode";
 import { PGlite } from "@electric-sql/pglite";
 import { citext } from "@electric-sql/pglite/contrib/citext";
 import assert from "node:assert/strict";
@@ -10,7 +11,11 @@ const db = new PGlite({ extensions: { citext } });
 const read = (file) => readFileSync(file, "utf8");
 await db.exec(read("schema.sql"));
 for (let i = 0; i < 2; i++) await db.exec(read("migrations/001-seller.sql"));
+await db.exec(read("migrations/002-order-cancellation.sql"));
+await db.exec(read("migrations/003-shop-payments.sql"));
+await db.exec(read("migrations/004-shop-profile.sql"));
 const inbox = [];
+let rejectMail = false;
 let session = { user: { id: "1", email: "seller@example.com" } };
 Object.assign(process.env, {
   DATABASE_URL: "offline",
@@ -34,6 +39,23 @@ const sql = async (parts, ...values) =>
       values,
     )
   ).rows;
+sql.transaction = async (build) => {
+  await db.exec("BEGIN");
+  try {
+    const result = [];
+    for (const run of build(
+      (parts, ...values) =>
+        () =>
+          sql(parts, ...values),
+    ))
+      result.push(await run());
+    await db.exec("COMMIT");
+    return result;
+  } catch (e) {
+    await db.exec("ROLLBACK");
+    throw e;
+  }
+};
 class Pool {
   query = query;
   async connect() {
@@ -43,10 +65,11 @@ class Pool {
 }
 const dependencies = {
   "@/auth": { auth: async () => session },
-  "@neondatabase/serverless": { neon: () => sql, Pool },
+  "@neondatabase/serverless": { neon: () => sql, neonConfig: {}, Pool },
   nodemailer: {
     createTransport: () => ({
       sendMail: async (msg) => {
+        if (rejectMail) throw Error("Offline");
         inbox.push(msg);
         return { accepted: [msg.to.address] };
       },
@@ -140,6 +163,30 @@ await call("admin/shops", "PATCH", approval);
 assert.equal(inbox.length, 3);
 assert.equal(inbox[2].to.address, shop.email);
 session = { user: { id: "1" } };
+const profile = new FormData();
+profile.set("name", "Test shop");
+profile.set("description", "Giới thiệu");
+for (const kind of ["avatar", "cover"])
+  profile.set(
+    kind,
+    new Blob([readFileSync("public/tee.webp")], { type: "image/webp" }),
+    "image.webp",
+  );
+const edited = await call("seller/profile", "PUT", profile);
+for (const url of [edited.shop.logo_url, edited.shop.cover_url])
+  assert.ok(
+    (
+      await call("shop-images/[id]", "GET", undefined, 200, {
+        id: url.split("/").pop(),
+      })
+    ).byteLength,
+  );
+profile.delete("avatar");
+profile.delete("cover");
+profile.set("removeAvatar", "true");
+const changed = await call("seller/profile", "PUT", profile);
+assert.equal(changed.shop.logo_url, null);
+assert.equal(changed.shop.cover_url, edited.shop.cover_url);
 const form = new FormData();
 form.set(
   "product",
@@ -194,10 +241,49 @@ const order = {
   voucher: "followers",
 };
 const add = (variantId) => call("cart", "POST", { variantId, quantity: 1 });
+const count = async () =>
+  (await call("cart", "GET", undefined, 200, {}, "?count=1")).count;
+assert.equal(await count(), 0);
+const details = await call("products/[slug]", "GET", undefined, 200, {
+  slug: "ao-thun",
+});
+assert.equal(details.variants.length, 1);
+assert.equal(details.reviews.length, 0);
+await add(1);
 await add(1);
 await add(2);
+assert.equal(await count(), 3);
+await call("cart", "PATCH", { variantId: 1, quantity: 1 });
+assert.equal(await count(), 2);
 await call("orders", "POST", order, 409);
 await call("orders", "POST", { ...order, voucher: "buyers" }, 409);
+await call("seller/profile", "PUT", profile, 403);
+const storefront = await call(
+  "shops/[id]",
+  "GET",
+  undefined,
+  200,
+  { id: "test-shop" },
+  "?by=slug",
+);
+assert.equal(storefront.shop.description, "Giới thiệu");
+assert.equal(storefront.shop.email, undefined);
+assert.equal(
+  storefront.vouchers.find((v) => v.audience === "followers").code,
+  null,
+);
+const scoped = await call(
+  "products",
+  "GET",
+  undefined,
+  200,
+  {},
+  "?shop=test-shop",
+);
+assert.deepEqual(
+  scoped.products.map((p) => p.shop_slug),
+  ["test-shop"],
+);
 const follow = (follow) =>
   call("shops/[id]", "PUT", { follow }, 200, { id: 1 });
 await follow(true);
@@ -205,13 +291,37 @@ await follow(true);
 const result = await call("shops/[id]", "GET", undefined, 200, { id: 1 });
 assert.equal(Number(result.shop.followers), 1);
 assert.equal(
+  result.vouchers.find((v) => v.audience === "followers").code,
+  "FOLLOWERS",
+);
+const quote = await call("orders", "POST", order, 200, {}, "?preview=1");
+assert.ok(quote.vouchers.some((v) => v.code === "FOLLOWERS"));
+assert.equal(
   (await call("orders", "POST", order, 200, {}, "?preview=1")).total,
   135000,
 );
+assert.equal(inbox.length, 3);
 await follow(false);
 await call("orders", "POST", order, 409);
 await follow(true);
 assert.equal((await call("orders", "POST", order)).discount, 15000);
+assert.equal(await count(), 0);
+assert.equal(inbox.length, 5);
+const ours = inbox.slice(3).find((m) => m.to.address === "seller@example.com");
+const theirs = inbox.slice(3).find((m) => m.to.address === "other@example.com");
+assert.match(ours.subject, /Bạn có đơn hàng từ ShopSell/);
+assert.match(ours.text, /Áo thun/);
+assert.match(ours.text, /85.000/);
+assert.doesNotMatch(ours.text, /Other/);
+assert.match(theirs.text, /50.000/);
+assert.doesNotMatch(theirs.text, /Áo thun/);
+session = { user: { id: "1" } };
+const sellerOrders = (await call("seller/orders", "GET")).orders;
+assert.equal(sellerOrders.length, 1);
+assert.equal(Number(sellerOrders[0].total), 85000);
+assert.equal(sellerOrders[0].items.length, 1);
+session = { user: { id: "3" } };
+await call("seller/orders", "GET", undefined, 403);
 assert.equal(
   Number((await sql`SELECT amount FROM payments`)[0].amount),
   135000,
@@ -223,6 +333,187 @@ assert.equal(
   85000,
 );
 assert.equal((await call("orders", "GET")).orders.length, 2);
+await add(1);
+const direct = { ...order, voucher: "", direct: { variantId: 2, quantity: 2 } };
+assert.equal(
+  (await call("orders", "POST", direct, 200, {}, "?preview=1")).total,
+  100000,
+);
+assert.equal((await call("orders", "POST", direct)).total, 100000);
+assert.equal(await count(), 1);
+await call("cart", "PATCH", { variantId: 1, quantity: 0 });
+assert.equal(await count(), 0);
+const history = (await call("orders", "GET")).orders;
+const multi = history.find((o) => o.shop_orders.length === 2);
+const single = history.find((o) => o.shop_orders.length === 1);
+assert.equal(multi.method, "cod");
+assert.equal(multi.shop_orders[0].shopName, "Test shop");
+const cancel = (id, status) =>
+  call("orders/[id]", "PATCH", { action: "cancel" }, status, { id });
+const stocks = async () =>
+  (await sql`SELECT stock FROM product_variants ORDER BY id`).map(
+    (i) => i.stock,
+  );
+const before = await stocks();
+session = { user: { id: "1" } };
+await cancel(multi.id, 404);
+session = { user: { id: "3" } };
+await sql`UPDATE shop_orders SET status='confirmed' WHERE order_id=${multi.id} AND shop_id=2`;
+await cancel(multi.id, 409);
+await sql`UPDATE shop_orders SET status='pending' WHERE order_id=${multi.id}`;
+await sql`UPDATE payments SET status='paid' WHERE order_id=${single.id}`;
+await cancel(single.id, 409);
+assert.deepEqual(await stocks(), before);
+await cancel(multi.id, 200);
+await cancel(multi.id, 409);
+assert.deepEqual(
+  await stocks(),
+  before.map((n) => n + 1),
+);
+const cancelled = (await call("orders", "GET")).orders.find(
+  (o) => o.id === multi.id,
+);
+assert.equal(cancelled.payment_status, "cancelled");
+assert.ok(cancelled.shop_orders.every((s) => s.status === "cancelled"));
+assert.equal(Number(cancelled.discount), 15000);
+
+// Manual QR payments: isolated accounts, immutable QR, no bank or email traffic.
+const seller = { user: { id: "1", email: "seller@example.com" } };
+const buyer = { user: { id: "3", email: "buyer@example.com" } };
+const other = { user: { id: "4", email: "other@example.com" } };
+await sql`INSERT INTO user_roles(user_id,role) VALUES(4,'seller')`;
+const configure = async (method, num) => {
+  const fields = new FormData();
+  fields.set("method", method);
+  fields.set("provider", "Test Bank");
+  fields.set("holder", "Test Shop");
+  fields.set("number", num);
+  fields.set(
+    "qr",
+    new Blob([readFileSync("public/tee.webp")], { type: "image/webp" }),
+    "test.webp",
+  );
+  await call("seller/payment-accounts", "POST", fields, 400);
+  fields.set(
+    "qr",
+    new Blob([await QRCode.toBuffer("TEST ONLY " + num, { width: 360 })], {
+      type: "image/png",
+    }),
+    "qr.png",
+  );
+  await call("seller/payment-accounts", "POST", fields);
+  return (await call("seller/payment-accounts", "GET")).accounts.find(
+    (a) => a.method === method,
+  ).id;
+};
+session = seller;
+const bank = await configure("bank_transfer", "0011223344");
+session = other;
+const wallet = await configure("momo", "0900000000");
+session = buyer;
+await add(1);
+await add(2);
+const preview = await call("orders", "POST", {}, 200, {}, "?preview=1");
+assert.equal(preview.groups.length, 2);
+assert.equal(preview.groups.find((g) => g.shopId === 1).options[0].id, bank);
+await call(
+  "orders",
+  "POST",
+  { ...order, voucher: "", choices: { 1: wallet } },
+  409,
+);
+const placed = await call("orders", "POST", {
+  ...order,
+  voucher: "all",
+  choices: { 1: bank, 2: wallet },
+});
+assert.equal(placed.hasQr, true);
+const current = async () =>
+  (await call("orders", "GET")).orders.find(
+    (o) => String(o.id) === String(placed.orderId),
+  );
+const qrOrder = await current();
+const [first, second] = [1, 2].map(
+  (id) => qrOrder.shop_orders.find((s) => Number(s.shopId) === id).payment,
+);
+assert.equal(first.amount, 85000);
+assert.equal(second.amount, 50000);
+assert.equal(first.status, "pending");
+const act = (id, action, status = 200) =>
+  call(
+    "payments/[id]",
+    "PATCH",
+    { action, note: "Chưa thấy giao dịch" },
+    status,
+    { id },
+  );
+session = seller;
+await configure("bank_transfer", "5566778899");
+await act(first.id, "confirm", 409);
+session = buyer;
+assert.equal(
+  (await current()).shop_orders.find((s) => Number(s.shopId) === 1).payment
+    .number,
+  "0011223344",
+);
+assert.ok(
+  (await call("qr/[id]", "GET", undefined, 200, { id: bank })).byteLength,
+);
+await act(first.id, "confirm", 404);
+assert.equal((await act(first.id, "report")).sent, true);
+assert.equal(inbox.at(-1).to.address, seller.user.email);
+await cancel(String(placed.orderId), 409);
+await act(first.id, "report", 409);
+session = other;
+await act(first.id, "confirm", 404);
+assert.equal((await call("notifications", "GET")).notices.length, 0);
+session = seller;
+assert.equal(
+  (await call("seller/orders", "GET")).orders.find(
+    (o) => String(o.id) === String(placed.orderId),
+  ).payment.reported,
+  true,
+);
+const [notify] = (await call("notifications", "GET")).notices;
+assert.equal(notify.kind, "reported");
+await call("notifications", "PATCH", { id: notify.id });
+rejectMail = true;
+assert.equal((await act(first.id, "check")).sent, false);
+rejectMail = false;
+session = buyer;
+assert.equal((await call("notifications", "GET")).notices[0].kind, "check");
+await act(first.id, "report");
+await act(second.id, "report");
+session = seller;
+await act(first.id, "confirm");
+await act(first.id, "confirm", 409);
+assert.equal(inbox.at(-1).to.address, buyer.user.email);
+session = buyer;
+assert.equal((await current()).payment_status, "partial");
+session = other;
+await act(second.id, "confirm");
+session = buyer;
+assert.equal((await current()).payment_status, "paid");
+assert.ok((await current()).shop_orders.every((s) => s.status === "confirmed"));
+assert.equal(
+  (await call("notifications", "GET")).notices.filter(
+    (n) => n.kind === "confirmed",
+  ).length,
+  2,
+);
+const unpaid = await call("orders", "POST", {
+  ...direct,
+  direct: { variantId: 2, quantity: 1 },
+  choices: { 2: wallet },
+});
+await cancel(String(unpaid.orderId), 200);
+const stopped = (await call("orders", "GET")).orders.find(
+  (o) => o.id === String(unpaid.orderId),
+);
+await act(stopped.shop_orders[0].payment.id, "report", 409);
+console.log(
+  "QR checkout, review, notifications, shop isolation, confirmation and cancellation passed",
+);
 await db.close();
 console.log(
   "Seller workflow passed • PostgreSQL in memory • mocked sessions and SMTP",

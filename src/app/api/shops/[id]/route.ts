@@ -4,21 +4,30 @@ import { z } from "zod";
 type Context = { params: Promise<{ id: string }> };
 
 export async function GET(_request: Request, { params }: Context) {
-  const id = Number((await params).id);
-  if (!Number.isSafeInteger(id)) return new Response(null, { status: 400 });
+  const key = (await params).id;
+  const bySlug = new URL(_request.url).searchParams.get("by") === "slug";
+  if (
+    bySlug
+      ? !/^[a-z0-9-]{1,180}$/.test(key)
+      : !Number.isSafeInteger(Number(key))
+  )
+    return new Response(null, { status: 400 });
   const uid = (await auth())?.user?.id ?? null;
   const sql = neon(process.env.DATABASE_URL!);
   const [shop] =
-    await sql`SELECT name,description,shop_eligible(id,${uid},'followers') AS following,
+    await sql`SELECT id::text AS id,slug,name,description,logo_url,cover_url,created_at,shop_eligible(id,${uid},'followers') AS following,
  (SELECT count(*) FROM shop_followers WHERE shop_id=s.id) AS followers
- FROM shops s WHERE id=${id} AND status='approved'`;
+ FROM shops s WHERE (CASE WHEN ${bySlug} THEN slug=${String(key)} ELSE id=${bySlug ? null : key} END) AND status='approved'`;
   if (!shop)
     return Response.json({ error: "Shop không hoạt động." }, { status: 404 });
   const vouchers =
-    await sql`SELECT code,percent,minimum,expires_at,audience,shop_eligible(shop_id,${uid},audience) AS eligible
- FROM shop_vouchers v WHERE shop_id=${id} AND active AND expires_at>now()
+    await sql`SELECT id,CASE WHEN shop_eligible(shop_id,${uid},audience) THEN code END AS code,percent,minimum,expires_at,audience,shop_eligible(shop_id,${uid},audience) AS eligible
+ FROM shop_vouchers v WHERE shop_id=${shop.id} AND active AND expires_at>now()
  AND NOT EXISTS(SELECT FROM voucher_uses WHERE voucher_id=v.id AND user_id=${uid}) ORDER BY percent DESC`;
-  return Response.json({ shop, vouchers });
+  return Response.json(
+    { shop, vouchers },
+    { headers: { "Cache-Control": "private,no-store" } },
+  );
 }
 
 export async function PUT(request: Request, { params }: Context) {

@@ -79,3 +79,11 @@ input,textarea,select{min-width:0}
 .groups a{font-size:13px;padding-bottom:9px;border-radius:10px}
 .groups img{margin-bottom:8px;aspect-ratio:1}
 }
+
+@media(max-width:420px){
+ .mast{gap:9px}
+ .mast .login strong{max-width:18vw}
+}
+@media(max-width:355px){
+ .mast .login strong{display:none}
+}

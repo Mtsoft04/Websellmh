@@ -1,9 +1,23 @@
-import { Pool } from "@neondatabase/serverless";
+import { sendMail } from "@/lib/mail";
+import { Pool } from "@/lib/neon-pool";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/auth";
 
 const checkoutSchema = z.object({
+  choices: z
+    .record(
+      z.string().regex(/^\d+$/),
+      z.string().regex(/^(cod|[1-9]\d{0,17})$/),
+    )
+    .default({}),
+  buyerEmail: z.string().trim().email().max(255).optional(),
+  direct: z
+    .object({
+      variantId: z.number().int().positive(),
+      quantity: z.number().int().min(1).max(100),
+    })
+    .optional(),
   voucher: z.string().trim().toUpperCase().max(24).optional(),
   recipientName: z.string().trim().min(1).max(150),
   recipientPhone: z
@@ -28,10 +42,17 @@ export async function GET() {
   const pool = new Pool({ connectionString: url });
   try {
     const result = await pool.query(
-      `SELECT o.id, o.recipient_name, o.recipient_phone, o.shipping_address, o.total_amount, o.created_at, (SELECT discount FROM voucher_uses WHERE order_id=o.id) AS discount,
+      `SELECT o.id::text AS id,
+              (SELECT CASE WHEN count(DISTINCT method)>1 THEN 'mixed' ELSE min(method) END FROM payments WHERE order_id=o.id) AS method,
+              (SELECT CASE WHEN count(DISTINCT status)>1 THEN 'partial' WHEN bool_or(reported_at IS NOT NULL AND status='pending') THEN 'reported' ELSE min(status) END FROM payments WHERE order_id=o.id) AS payment_status,
+              o.recipient_name, o.recipient_phone, o.shipping_address, o.total_amount, o.created_at, (SELECT discount FROM voucher_uses WHERE order_id=o.id) AS discount,
               COALESCE(json_agg(json_build_object(
-                'shopOrderId', so.id, 'shopId', so.shop_id, 'status', so.status,
+                'shopOrderId', so.id::text, 'shopName', s.name, 'shopId', so.shop_id, 'status', so.status,
                 'shippingFee', so.shipping_fee,
+                'payment',(SELECT json_build_object('id',p.id::text,'method',p.method,'amount',p.amount,'status',p.status,
+                 'reported',p.reported_at IS NOT NULL,'note',p.review_note,'accountId',a.id::text,'provider',a.provider,
+                 'holder',a.holder,'number',a.account_number,'reference','SS'||o.id||'S'||so.id)
+                 FROM payments p LEFT JOIN shop_payment_accounts a ON a.id=p.account_id WHERE p.shop_order_id=so.id),
                 'items', (SELECT COALESCE(json_agg(json_build_object(
                   'productName', oi.product_name, 'color', oi.color, 'size', oi.size,
                   'unitPrice', oi.unit_price, 'quantity', oi.quantity
@@ -39,7 +60,8 @@ export async function GET() {
                 FROM order_items oi WHERE oi.shop_order_id = so.id)
               ) ORDER BY so.id), '[]'::json) AS shop_orders
        FROM orders o
-       LEFT JOIN shop_orders so ON so.order_id = o.id
+       JOIN shop_orders so ON so.order_id = o.id
+       JOIN shops s ON s.id=so.shop_id
        WHERE o.user_id = $1
        GROUP BY o.id
        ORDER BY o.created_at DESC`,
@@ -70,6 +92,7 @@ export async function POST(request: Request) {
   const parsed = checkoutSchema.safeParse(
     preview
       ? {
+          direct: (body as { direct?: unknown })?.direct,
           voucher: (body as { voucher?: unknown })?.voucher,
           recipientName: "preview",
           recipientPhone: "0000000000",
@@ -95,14 +118,20 @@ export async function POST(request: Request) {
     await client.query("BEGIN");
     await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
 
-    const cartResult = await client.query(
-      `SELECT ci.variant_id, ci.quantity
+    const direct = parsed.data.direct;
+    const cartResult = direct
+      ? {
+          rows: [{ variant_id: direct.variantId, quantity: direct.quantity }],
+          rowCount: 1,
+        }
+      : await client.query(
+          `SELECT ci.variant_id, ci.quantity
        FROM cart_items ci
        JOIN carts c ON c.id = ci.cart_id
        WHERE c.user_id = $1
        FOR SHARE OF ci`,
-      [Number(userId)],
-    );
+          [Number(userId)],
+        );
     if (cartResult.rowCount === 0) throw new Error("Giỏ hàng trống.");
 
     const lines: Array<{
@@ -116,14 +145,16 @@ export async function POST(request: Request) {
       shopId: number;
     }> = [];
 
+    const shops = new Map<number, { name: string; email: string | null }>();
     for (const cartItem of cartResult.rows) {
       const variantResult = await client.query(
         `SELECT v.id, v.price, v.stock, v.color, v.size,
                 p.name AS product_name, p.status AS product_status, p.shop_id,
-                s.status AS shop_status
+                s.status AS shop_status,s.name AS shop_name,coalesce(nullif(s.contact_email,''),u.email::text) AS contact
          FROM product_variants v
          JOIN products p ON p.id = v.product_id
          JOIN shops s ON s.id = p.shop_id
+         JOIN users u ON u.id=s.owner_id
          WHERE v.id = $1 AND v.is_active = TRUE
          FOR UPDATE OF v`,
         [cartItem.variant_id],
@@ -138,6 +169,10 @@ export async function POST(request: Request) {
       }
       if (Number(cartItem.quantity) > Number(variant.stock))
         throw new Error("Tồn kho không đủ.");
+      shops.set(Number(variant.shop_id), {
+        name: variant.shop_name,
+        email: variant.contact,
+      });
       lines.push({
         variantId: Number(variant.id),
         quantity: Number(cartItem.quantity),
@@ -155,6 +190,7 @@ export async function POST(request: Request) {
       0,
     );
     let discount = 0;
+    let discountedShop: number | undefined;
     let voucherId: string | undefined;
     if (parsed.data.voucher) {
       const {
@@ -177,17 +213,77 @@ export async function POST(request: Request) {
         Math.floor(shopTotal / 100) * Number(v.percent) +
         Math.floor(((shopTotal % 100) * Number(v.percent)) / 100);
       if (discount < 1) throw new Error("Mức giảm dưới 1 đồng.");
+      discountedShop = Number(v.shop_id);
       voucherId = v.id;
     }
     const total = subtotal - discount;
+    const shopIds = [...shops.keys()];
+    const { rows: accounts } = await client.query(
+      `SELECT a.id::text AS id,a.method,a.provider,a.shop_id FROM shop_payment_accounts a
+      JOIN shops s ON s.id=a.shop_id JOIN users u ON u.id=s.owner_id
+      WHERE a.shop_id=ANY($1::bigint[]) AND a.active AND s.owner_id<>$2 AND coalesce(nullif(s.contact_email,''),u.email::text) IS NOT NULL`,
+      [shopIds, userId],
+    );
+    const groups = shopIds.map((shopId) => {
+      const amount =
+        lines
+          .filter((l) => l.shopId === shopId)
+          .reduce((sum, l) => sum + l.price * l.quantity, 0) -
+        (shopId === discountedShop ? discount : 0);
+      const options =
+        amount > 0 ? accounts.filter((a) => Number(a.shop_id) === shopId) : [];
+      return { shopId, name: shops.get(shopId)!.name, amount, options };
+    });
+    const choices = parsed.data.choices;
+    const selected = groups.map((group) => ({
+      ...group,
+      account: group.options.find((a) => a.id === choices[group.shopId]),
+    }));
+    const hasQr = selected.some((g) => g.account);
+    const buyerEmail = parsed.data.buyerEmail || session.user.email;
+    if (
+      Object.keys(choices).some((id) => !shops.has(Number(id))) ||
+      selected.some(
+        (g) => choices[g.shopId] && choices[g.shopId] !== "cod" && !g.account,
+      )
+    )
+      throw Error(
+        "Tài khoản nhận tiền đã thay đổi. Vui lòng tải lại để chọn lại.",
+      );
+    if (hasQr && !buyerEmail)
+      throw Error("Hãy nhập email nhận xác nhận thanh toán.");
     if (preview) {
+      const { rows: offers } = await client.query(
+        `SELECT v.shop_id,s.name AS shop_name,v.code,v.percent,v.minimum
+        FROM shop_vouchers v JOIN shops s ON s.id=v.shop_id
+        WHERE v.shop_id=ANY($1::bigint[]) AND v.active AND v.expires_at>now()
+        AND shop_eligible(v.shop_id,$2,v.audience)
+        AND NOT EXISTS(SELECT FROM voucher_uses u WHERE u.voucher_id=v.id AND u.user_id=$2)
+        ORDER BY v.percent DESC`,
+        [shopIds, userId],
+      );
+      const vouchers = offers.filter(
+        (v) =>
+          lines
+            .filter((l) => l.shopId === Number(v.shop_id))
+            .reduce((sum, l) => sum + l.price * l.quantity, 0) >=
+          Number(v.minimum),
+      );
       await client.query("ROLLBACK");
-      return Response.json({ subtotal, total, discount });
+      return Response.json({
+        subtotal,
+        total,
+        discount,
+        lines,
+        groups,
+        vouchers,
+        buyerEmail: session.user.email ?? "",
+      });
     }
     const orderResult = await client.query(
       `INSERT INTO orders (user_id, recipient_name, recipient_phone, shipping_address, total_amount)
        VALUES ($1, $2, $3, $4, $5)
-       RETURNING id`,
+       RETURNING id,created_at`,
       [
         Number(userId),
         parsed.data.recipientName,
@@ -206,7 +302,7 @@ export async function POST(request: Request) {
       );
       if (!used.rowCount) throw Error("Mã đã sử dụng.");
     }
-    const shopIds = [...new Set(lines.map((line) => line.shopId))];
+
     const shopOrderIds = new Map<number, number>();
     for (const shopId of shopIds) {
       const shopOrderResult = await client.query(
@@ -240,22 +336,107 @@ export async function POST(request: Request) {
       if (stockUpdate.rowCount === 0) throw new Error("Tồn kho không đủ.");
     }
 
-    await client.query(
-      `INSERT INTO payments (order_id, method, amount, status)
+    if (hasQr) {
+      for (const g of selected) {
+        await client.query(
+          `INSERT INTO payments(order_id,shop_order_id,account_id,method,amount,status,buyer_email)
+          VALUES($1,$2,$3,$4,$5,'pending',$6)`,
+          [
+            orderId,
+            shopOrderIds.get(g.shopId),
+            g.account?.id ?? null,
+            g.account?.method ?? "cod",
+            g.amount,
+            buyerEmail,
+          ],
+        );
+      }
+    } else
+      await client.query(
+        `INSERT INTO payments (order_id, method, amount, status)
        VALUES ($1, 'cod', $2, 'pending')`,
-      [orderId, total],
-    );
-    await client.query(
-      `DELETE FROM cart_items WHERE cart_id = (SELECT id FROM carts WHERE user_id = $1)`,
-      [Number(userId)],
-    );
+        [orderId, total],
+      );
+    if (!direct)
+      await client.query(
+        `DELETE FROM cart_items WHERE cart_id = (SELECT id FROM carts WHERE user_id = $1)`,
+        [Number(userId)],
+      );
     await client.query("COMMIT");
-    return NextResponse.json({ ok: true, orderId, total, discount });
+    // SMTP failure must never turn a committed order into a failed checkout.
+    const notifications = await Promise.allSettled(
+      shopIds.map(async (shopId) => {
+        const shop = shops.get(shopId);
+        if (!shop?.email) return false;
+        const items = lines.filter((item) => item.shopId === shopId);
+        const amount = items.reduce(
+          (sum, item) => sum + item.price * item.quantity,
+          0,
+        );
+        const reduction = discountedShop === shopId ? discount : 0;
+        const money = (value: number) => value.toLocaleString("vi-VN") + " ₫";
+        const text = [
+          "Bạn có đơn hàng từ ShopSell",
+          shop.name +
+            " · Đơn #" +
+            orderId +
+            " · Mã đơn shop #" +
+            shopOrderIds.get(shopId),
+          new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }),
+          "",
+          "THÔNG TIN GIAO HÀNG",
+          "Người nhận: " + parsed.data.recipientName,
+          "Điện thoại: " + parsed.data.recipientPhone,
+          "Địa chỉ: " + parsed.data.shippingAddress,
+          "",
+          "SẢN PHẨM",
+          ...items.map(
+            (i) =>
+              i.productName +
+              " (" +
+              i.color +
+              " / " +
+              i.size +
+              ") — " +
+              i.quantity +
+              " × " +
+              money(i.price) +
+              " = " +
+              money(i.price * i.quantity),
+          ),
+          "",
+          "Tiền hàng: " + money(amount),
+          "Giảm giá: " + money(reduction),
+          (selected.find((g) => g.shopId === shopId)?.account
+            ? "Chờ thanh toán QR, chưa gửi hàng: "
+            : "Cần thu khi giao hàng (COD): ") + money(amount - reduction),
+          "",
+          "Xem chi tiết trong Kênh người bán → Đơn hàng.",
+        ].join("\n");
+        return sendMail(
+          shop.email,
+          "Bạn có đơn hàng từ ShopSell #" + orderId,
+          text,
+        );
+      }),
+    );
+    if (notifications.some((r) => r.status === "rejected" || !r.value))
+      console.warn("Chưa gửi đủ thông báo cho đơn", orderId);
+    return NextResponse.json({
+      ok: true,
+      orderId,
+      total,
+      discount,
+      hasQr,
+      createdAt: orderResult.rows[0].created_at,
+    });
   } catch (error) {
     await client.query("ROLLBACK");
     const message =
       error instanceof Error ? error.message : "Không thể đặt hàng.";
     const known = [
+      "Tài khoản nhận tiền đã thay đổi. Vui lòng tải lại để chọn lại.",
+      "Hãy nhập email nhận xác nhận thanh toán.",
       "Mức giảm dưới 1 đồng.",
       "Mã đã sử dụng.",
       "Chưa đạt giá trị tối thiểu tại shop phát hành mã.",

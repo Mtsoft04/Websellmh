@@ -3,6 +3,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 const querySchema = z.object({
+  shop: z
+    .string()
+    .regex(/^[a-z0-9-]{1,180}$/)
+    .optional(),
   q: z.string().trim().max(100).optional(),
   category: z.string().trim().max(100).optional(),
   categoryId: z.coerce.number().int().positive().optional(),
@@ -20,25 +24,37 @@ export async function GET(request: Request) {
       { status: 500 },
     );
   const { searchParams } = new URL(request.url);
-  const parsed = querySchema.safeParse(Object.fromEntries(searchParams));
+  const parsed = querySchema.safeParse(
+    Object.fromEntries([...searchParams].filter(([, value]) => value.trim())),
+  );
   if (!parsed.success)
     return NextResponse.json(
       { error: "Bộ lọc không hợp lệ." },
       { status: 400 },
     );
-  const { q, category, categoryId, size, color, minPrice, maxPrice } =
+  const { shop, q, category, categoryId, size, color, minPrice, maxPrice } =
     parsed.data;
   try {
     const sql = neon(url);
     const products = await sql`
       SELECT p.id, p.name, p.slug, p.created_at,
-        MIN(v.price) AS min_price,
+        s.name AS shop_name,s.slug AS shop_slug, coalesce(min(v.price) FILTER (WHERE v.stock>0),min(v.price)) AS min_price,
+        max(v.price) FILTER (WHERE v.stock>0) AS max_price,
+        (array_agg(v.id ORDER BY (v.stock>0) DESC, v.price, v.id))[1] AS variant_id,
+        sum(v.stock) AS stock,stats.rating,stats.sold,
         (SELECT url FROM product_images i WHERE i.product_id = p.id ORDER BY i.sort_order LIMIT 1) AS image_url
       FROM products p
       JOIN categories c ON c.id=p.category_id
       JOIN shops s ON s.id = p.shop_id
       JOIN product_variants v ON v.product_id = p.id
+      LEFT JOIN LATERAL (
+        SELECT round(avg(r.rating),1) AS rating,coalesce(sum(oi.quantity),0) AS sold
+        FROM product_variants pv JOIN order_items oi ON oi.variant_id=pv.id
+        JOIN shop_orders so ON so.id=oi.shop_order_id AND so.status='completed'
+        LEFT JOIN reviews r ON r.order_item_id=oi.id WHERE pv.product_id=p.id
+      ) stats ON true
       WHERE p.status = 'active' AND s.status = 'approved' AND v.is_active = TRUE
+        AND (${shop ?? null}::text IS NULL OR s.slug=${shop ?? null})
         AND (${q ?? null}::text IS NULL OR p.name ILIKE '%' || ${q ?? ""} || '%')
         AND (${category ?? null}::text IS NULL OR c.name=${category ?? null})
         AND (${categoryId ?? null}::bigint IS NULL OR p.category_id = ${categoryId ?? null})
@@ -46,10 +62,16 @@ export async function GET(request: Request) {
         AND (${color ?? null}::text IS NULL OR v.color = ${color ?? null})
         AND (${minPrice ?? null}::numeric IS NULL OR v.price >= ${minPrice ?? null})
         AND (${maxPrice ?? null}::numeric IS NULL OR v.price <= ${maxPrice ?? null})
-      GROUP BY p.id, p.name, p.slug, p.created_at
+      GROUP BY p.id, p.name, p.slug, p.created_at,s.name,s.slug,stats.rating,stats.sold
       ORDER BY p.created_at DESC, p.id DESC
     `;
-    return NextResponse.json({ products });
+    const categories = shop
+      ? await sql`SELECT DISTINCT c.name FROM categories c JOIN products p ON p.category_id=c.id JOIN shops s ON s.id=p.shop_id WHERE s.slug=${shop} AND s.status='approved' AND p.status='active' AND EXISTS(SELECT FROM product_variants v WHERE v.product_id=p.id AND v.is_active) ORDER BY c.name`
+      : await sql`SELECT name FROM categories ORDER BY name`;
+    return NextResponse.json({
+      products,
+      categories: categories.map((c) => c.name),
+    });
   } catch {
     return NextResponse.json(
       { error: "Chưa thể tải sản phẩm. Vui lòng thử lại sau." },

@@ -190,7 +190,7 @@ CREATE TABLE payments (
   method          VARCHAR(20) NOT NULL CHECK (method IN ('cod','bank_transfer','momo','vnpay')),
   amount          NUMERIC(14,0) NOT NULL CHECK (amount >= 0),
   status          VARCHAR(20) NOT NULL DEFAULT 'pending'
-                  CHECK (status IN ('pending','paid','failed','refunded')),
+                  CHECK (status IN ('pending','paid','failed','refunded','cancelled')),
   transaction_ref VARCHAR(100) UNIQUE,
   paid_at         TIMESTAMPTZ
 );
