@@ -7,6 +7,7 @@ import { useSession } from "next-auth/react";
 type Notice = {
   id: string;
   kind: string;
+  managed: boolean;
   message: string;
   title: string;
   created_at: string;
@@ -129,7 +130,9 @@ function Bell() {
                   key={n.id}
                   href={
                     n.kind === "reported"
-                      ? "/nguoi-ban#orders"
+                      ? n.managed
+                        ? "/admin#orders"
+                        : "/nguoi-ban#orders"
                       : "/don-hang?order=" + n.order_id
                   }
                   onClick={() => open(n)}

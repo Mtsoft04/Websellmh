@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 type Order = {
   id: string;
   shop_order_id: string;
+  shop_name: string;
   payment: Payment | null;
   created_at: string;
   status: string;
@@ -28,7 +29,12 @@ const states: Record<string, string> = {
   cancelled: "Đã hủy",
   returned: "Đã trả hàng",
 };
-export default function SellerOrders() {
+export default function SellerOrders({
+  managed = false,
+}: {
+  managed?: boolean;
+}) {
+  const endpoint = "/api/seller/orders" + (managed ? "?managed=1" : "");
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
   async function accept(order: Order) {
@@ -36,7 +42,7 @@ export default function SellerOrders() {
     setSaving(true);
     setNotice("");
     try {
-      const r = await fetch("/api/seller/orders", {
+      const r = await fetch(endpoint, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ shopOrderId: order.shop_order_id }),
@@ -62,7 +68,7 @@ export default function SellerOrders() {
   const [error, setError] = useState(false);
   useEffect(() => {
     const c = new AbortController();
-    fetch("/api/seller/orders", { signal: c.signal })
+    fetch(endpoint, { signal: c.signal })
       .then(async (r) => {
         if (!r.ok) throw Error();
         setOrders((await r.json()).orders);
@@ -71,15 +77,24 @@ export default function SellerOrders() {
         if (!c.signal.aborted) setError(true);
       });
     return () => c.abort();
-  }, [revision]);
+  }, [revision, endpoint]);
   useEffect(() => {
     const refresh = () => revise((n) => n + 1);
     window.addEventListener("payment-update", refresh);
     return () => window.removeEventListener("payment-update", refresh);
   }, []);
   return (
-    <section>
-      <h2>Đơn hàng của shop</h2>
+    <section
+      id={managed ? "orders" : undefined}
+      className={
+        managed
+          ? "mt-6 rounded-xl border bg-white p-4 [&_article]:border-t [&_article]:py-4 [&_button]:rounded-lg [&_button]:bg-blue-700 [&_button]:px-3 [&_button]:py-2 [&_button]:text-white"
+          : undefined
+      }
+    >
+      <h2 className="mb-3 text-xl font-semibold">
+        {managed ? "Đơn hàng trực tiếp" : "Đơn hàng của shop"}
+      </h2>
       <button onClick={() => revise((n) => n + 1)}>Tải lại</button>
       {notice && <p role="status">{notice}</p>}
       {error
@@ -89,10 +104,11 @@ export default function SellerOrders() {
           : !orders.length
             ? "Chưa có đơn hàng."
             : orders.map((o) => (
-                <article key={o.id}>
+                <article key={o.shop_order_id}>
                   <div className="w-full">
                     <strong>
-                      Đơn #{o.id} · {states[o.status]}
+                      {managed && o.shop_name + " · "}Đơn #{o.id} ·{" "}
+                      {states[o.status]}
                     </strong>
                     <p>{new Date(o.created_at).toLocaleString("vi-VN")}</p>
                     <p>

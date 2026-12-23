@@ -1,10 +1,12 @@
 "use client";
 
+import SellerOrders from "../nguoi-ban/orders";
 import AdminVerify from "./verify";
 import Categories, { type Category } from "./categories";
 import { useEffect, useState } from "react";
 
 export default function AdminPage() {
+  const [managed, setManaged] = useState(false);
   const [allowed, setAllowed] = useState(false);
   const [shops, setShops] = useState<
     {
@@ -32,6 +34,7 @@ export default function AdminPage() {
     const categoriesData = await categoriesRes.json();
     const productsData = await productsRes.json();
     setAllowed(shopsRes.ok);
+    setManaged(shopsData.managed === true);
     if (shopsRes.ok) setShops(shopsData.shops ?? []);
     if (categoriesRes.ok) setCategories(categoriesData.categories ?? []);
     if (productsRes.ok) setProducts(productsData.products ?? []);
@@ -89,6 +92,7 @@ export default function AdminPage() {
           {message}
         </p>
       )}
+      {managed && <SellerOrders managed />}
       <section className="mt-6">
         <h2 className="text-xl font-semibold">
           Duyệt shop ·{" "}

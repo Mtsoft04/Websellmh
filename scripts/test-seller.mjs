@@ -15,6 +15,7 @@ await db.exec(read("migrations/002-order-cancellation.sql"));
 await db.exec(read("migrations/003-shop-payments.sql"));
 await db.exec(read("migrations/004-shop-profile.sql"));
 await db.exec(read("migrations/005-multiple-banks.sql"));
+await db.exec(read("migrations/008-order-manager.sql"));
 const inbox = [];
 let rejectMail = false;
 let session = { user: { id: "1", email: "seller@example.com" } };
@@ -626,6 +627,76 @@ assert.equal(
 );
 session = adminSession;
 await mutateCat("1", "DELETE", undefined, 409);
+const launch = () =>
+  db.query(read("scripts/activate-fashion.sql"), [
+    "mtsoft2026@gmail.com",
+    "0001234567",
+    "Test",
+    "AAAA",
+  ]);
+assert.deepEqual((await launch()).rows[0], {
+  accounts: 20,
+  stocked: 1200,
+  added: 800,
+});
+assert.deepEqual((await launch()).rows[0], {
+  accounts: 0,
+  stocked: 0,
+  added: 0,
+});
+const [variant] =
+  await sql`SELECT v.id,p.shop_id FROM product_variants v JOIN products p ON p.id=v.product_id WHERE v.size='XXL' AND p.slug LIKE 'bst-%' ORDER BY v.id LIMIT 1`;
+session = buyer;
+assert.equal(
+  (
+    await call("products/[slug]", "GET", undefined, 200, {
+      slug: "bst-1-ao-so-mi-1",
+    })
+  ).product.qr_providers,
+  "VietinBank",
+);
+const fashionOrder = {
+  ...order,
+  voucher: "",
+  direct: { variantId: Number(variant.id), quantity: 1 },
+};
+const group = (
+  await call("orders", "POST", fashionOrder, 200, {}, "?preview=1")
+).groups[0];
+assert.equal(group.options[0].provider, "VietinBank");
+const fashionReceipt = await call("orders", "POST", {
+  ...fashionOrder,
+  choices: { [group.shopId]: group.options[0].id },
+});
+assert.equal(fashionReceipt.hasQr, true);
+const fashionPayment = (await call("orders", "GET")).orders.find(
+  (o) => o.id === String(fashionReceipt.orderId),
+).shop_orders[0].payment;
+await act(fashionPayment.id, "report");
+assert.equal(inbox.at(-1).to.address, "mtsoft2026@gmail.com");
+const managed = (status = 200) =>
+  call("seller/orders", "GET", undefined, status, {}, "?managed=1");
+await managed(403);
+session = seller;
+await act(fashionPayment.id, "confirm", 404);
+session = adminSession;
+assert.equal((await managed()).orders.length, 1);
+assert.ok((await call("notifications", "GET")).notices.some((n) => n.managed));
+await act(fashionPayment.id, "confirm");
+assert.equal((await managed()).orders[0].status, "confirmed");
+session = buyer;
+await call("orders", "POST", fashionOrder);
+session = adminSession;
+const cod = (await managed()).orders.find((o) => o.status === "pending");
+await call(
+  "seller/orders",
+  "PATCH",
+  { shopOrderId: cod.shop_order_id },
+  200,
+  {},
+  "?managed=1",
+);
+assert.ok((await managed()).orders.every((o) => o.status === "confirmed"));
 await db.close();
 console.log(
   "Seller workflow passed • PostgreSQL in memory • mocked sessions and SMTP",

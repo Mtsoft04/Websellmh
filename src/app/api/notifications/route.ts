@@ -6,8 +6,8 @@ export async function GET() {
   if (!uid) return new Response(null, { status: 401 });
   const sql = neon(process.env.DATABASE_URL!);
   const notices =
-    await sql`SELECT n.id::text,n.title,n.message,n.kind,n.read_at,n.created_at,p.order_id::text AS order_id,n.sent_at
- FROM payment_notifications n JOIN payments p ON p.id=n.payment_id WHERE n.user_id=${uid} ORDER BY n.id DESC LIMIT 40`;
+    await sql`SELECT n.id::text,n.title,n.message,n.kind,n.read_at,n.created_at,p.order_id::text AS order_id,n.sent_at,s.order_manager_id=n.user_id AS managed
+ FROM payment_notifications n JOIN payments p ON p.id=n.payment_id JOIN shop_orders so ON so.id=p.shop_order_id JOIN shops s ON s.id=so.shop_id WHERE n.user_id=${uid} ORDER BY n.id DESC LIMIT 40`;
   return Response.json(
     { notices },
     { headers: { "Cache-Control": "private,no-store" } },

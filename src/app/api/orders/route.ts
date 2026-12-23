@@ -147,13 +147,13 @@ export async function POST(request: Request) {
 
     const shops = new Map<
       number,
-      { name: string; own: boolean; email: string | null }
+      { name: string; own: boolean; managed: boolean; email: string | null }
     >();
     for (const cartItem of cartResult.rows) {
       const variantResult = await client.query(
         `SELECT v.id, v.price, v.stock, v.color, v.size,
                 p.name AS product_name, p.status AS product_status, p.shop_id,
-                s.owner_id,s.status AS shop_status,s.name AS shop_name,coalesce(nullif(s.contact_email,''),u.email::text) AS contact
+                s.order_manager_id,coalesce(s.order_manager_id,s.owner_id) AS owner_id,s.status AS shop_status,s.name AS shop_name,coalesce(nullif(s.contact_email,''),u.email::text) AS contact
          FROM product_variants v
          JOIN products p ON p.id = v.product_id
          JOIN shops s ON s.id = p.shop_id
@@ -174,6 +174,7 @@ export async function POST(request: Request) {
         throw new Error("Tồn kho không đủ.");
       shops.set(Number(variant.shop_id), {
         name: variant.shop_name,
+        managed: !!variant.order_manager_id,
         own: String(variant.owner_id) === String(userId),
         email: variant.contact,
       });
@@ -225,7 +226,7 @@ export async function POST(request: Request) {
     const { rows: accounts } = await client.query(
       `SELECT a.id::text AS id,a.method,a.provider,a.shop_id FROM shop_payment_accounts a
       JOIN shops s ON s.id=a.shop_id JOIN users u ON u.id=s.owner_id
-      WHERE a.shop_id=ANY($1::bigint[]) AND a.active AND s.owner_id<>$2 AND coalesce(nullif(s.contact_email,''),u.email::text) IS NOT NULL`,
+      WHERE a.shop_id=ANY($1::bigint[]) AND a.active AND coalesce(s.order_manager_id,s.owner_id)<>$2 AND coalesce(nullif(s.contact_email,''),u.email::text) IS NOT NULL`,
       [shopIds, userId],
     );
     const groups = shopIds.map((shopId) => {
@@ -421,7 +422,9 @@ export async function POST(request: Request) {
             ? "Chờ thanh toán QR, chưa gửi hàng: "
             : "Cần thu khi giao hàng (COD): ") + money(amount - reduction),
           "",
-          "Xem chi tiết trong Kênh người bán → Đơn hàng.",
+          shop.managed
+            ? "Xem chi tiết trong Quản trị → Đơn hàng trực tiếp."
+            : "Xem chi tiết trong Kênh người bán → Đơn hàng.",
         ].join("\n");
         return sendMail(
           shop.email,

@@ -18,6 +18,7 @@ type Variant = {
 type Detail = {
   product: {
     name: string;
+    qr_providers: string | null;
     shop_name: string;
     shop_slug: string;
     shop_id: string;
@@ -250,7 +251,10 @@ export default function ProductDetail({ slug }: { slug: string }) {
               <circle cx="6.5" cy="17" r="2.5" />
               <circle cx="19" cy="17" r="2.5" />
             </svg>
-            Thanh toán khi nhận hàng (COD)
+            {product.qr_providers
+              ? "Thanh toán khi nhận hàng (COD) hoặc QR · " +
+                product.qr_providers
+              : "Thanh toán khi nhận hàng (COD)"}
           </div>
           <fieldset disabled={busy}>
             <legend>

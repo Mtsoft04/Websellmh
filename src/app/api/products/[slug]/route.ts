@@ -15,6 +15,7 @@ export async function GET(
   const sql = neon(url);
   const [product] = await sql`
     SELECT p.id, p.name, p.slug, p.description, p.material, p.gender,
+      (SELECT string_agg(a.provider,', ' ORDER BY a.provider) FROM shop_payment_accounts a WHERE a.shop_id=s.id AND a.active) AS qr_providers,
       s.id AS shop_id, s.name AS shop_name,s.slug AS shop_slug,c.name AS category,
       (SELECT coalesce(sum(oi.quantity),0) FROM order_items oi JOIN product_variants pv ON pv.id=oi.variant_id
       JOIN shop_orders so ON so.id=oi.shop_order_id WHERE pv.product_id=p.id AND so.status='completed') AS sold

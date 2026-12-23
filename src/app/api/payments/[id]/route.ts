@@ -15,7 +15,8 @@ export async function PATCH(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const uid = (await auth())?.user?.id;
+  const session = await auth();
+  const uid = session?.user?.id;
   if (!uid)
     return Response.json({ error: "Bạn cần đăng nhập." }, { status: 401 });
   const { id } = await params;
@@ -34,15 +35,15 @@ export async function PATCH(
         rows: [p],
       } = await client.query(
         `
- SELECT p.*,so.status AS shop_status,so.shop_id,o.user_id,s.owner_id,s.name,coalesce(nullif(s.contact_email,''),u.email::text) AS seller_email
+ SELECT p.*,so.status AS shop_status,so.shop_id,o.user_id,s.order_manager_id,coalesce(s.order_manager_id,s.owner_id) AS owner_id,s.name,coalesce(nullif(s.contact_email,''),u.email::text) AS seller_email
  FROM payments p JOIN orders o ON p.order_id=o.id
  JOIN shop_orders so ON so.id=p.shop_order_id AND so.order_id=o.id
  JOIN shops s ON s.id=so.shop_id JOIN users u ON u.id=s.owner_id
  JOIN users actor ON actor.id=$2 AND actor.status='active'
  WHERE p.id=$1 AND p.account_id IS NOT NULL AND s.status='approved'
- AND CASE WHEN $3::boolean THEN o.user_id=actor.id ELSE s.owner_id=actor.id AND EXISTS(SELECT FROM user_roles WHERE user_id=actor.id AND role='seller') END
+ AND CASE WHEN $3::boolean THEN o.user_id=actor.id WHEN s.order_manager_id IS NOT NULL THEN $4::boolean AND s.order_manager_id=actor.id ELSE s.owner_id=actor.id AND EXISTS(SELECT FROM user_roles WHERE user_id=actor.id AND role='seller') END
  FOR UPDATE OF o,so,p`,
-        [id, uid, report],
+        [id, uid, report, session?.primaryAdmin === true],
       );
       if (!p) {
         await client.query("ROLLBACK");
@@ -82,7 +83,10 @@ export async function PATCH(
         title = "ShopSell · Khách báo đã chuyển tiền cho đơn #" + p.order_id;
         message =
           summary +
-          ". Khách đã báo chuyển tiền. Vui lòng đối chiếu số tiền và nội dung trên tài khoản nhận trước khi xác nhận trong Kênh người bán → Đơn hàng.";
+          ". Khách đã báo chuyển tiền. Vui lòng đối chiếu số tiền và nội dung trên tài khoản nhận trước khi xác nhận trong " +
+          (p.order_manager_id
+            ? "Quản trị → Đơn hàng trực tiếp."
+            : "Kênh người bán → Đơn hàng.");
       } else if (parsed.data.action === "confirm") {
         await client.query(
           "UPDATE payments SET status='paid',paid_at=now() WHERE id=$1",

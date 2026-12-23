@@ -3,6 +3,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+const intervalMs = 20_000;
+const visibleMs = 6_200;
 const names = [
   "Mai Anh",
   "Minh Khang",
@@ -30,7 +32,11 @@ export default function Activity({ items }: { items: Item[] }) {
     } catch {}
     const timer = setTimeout(
       () => setStep((s) => s + 1),
-      step < 0 ? 4200 : step % 2 === 0 ? 6200 : 8500,
+      step < 0
+        ? intervalMs
+        : step % 2 === 0
+          ? visibleMs
+          : intervalMs - visibleMs,
     );
     return () => clearTimeout(timer);
   }, [step, closed, paused]);

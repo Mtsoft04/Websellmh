@@ -1,3 +1,4 @@
+import { auth } from "@/auth";
 import { notifyShop } from "@/lib/mail";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -13,7 +14,10 @@ export async function GET() {
   const shops = await result.sql`
     SELECT s.id,s.owner_id,s.name,s.slug,s.description,s.status,s.created_at,s.mail_sent_at,coalesce(s.contact_email,u.email::text) AS email FROM shops s JOIN users u ON u.id=s.owner_id ORDER BY (s.status='pending') DESC,s.created_at DESC
   `;
-  return NextResponse.json({ shops });
+  return NextResponse.json({
+    shops,
+    managed: (await auth())?.primaryAdmin === true,
+  });
 }
 
 const updateSchema = z.object({
