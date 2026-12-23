@@ -5,7 +5,7 @@ import "./globals.css";
 
 export const metadata = {
   title: "ShopSell | Thời trang trực tuyến",
-  description: "Khám phá quần áo, giày và phụ kiện từ nhiều cửa hàng.",
+  description: "Khám phá các bộ sưu tập thời trang từ nhiều cửa hàng.",
 };
 
 function Icon({ path }: { path: string }) {
@@ -78,6 +78,24 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <span>Giỏ hàng</span>
             </HeaderSession>
           </div>
+          <nav className="fashionNav" aria-label="Bộ sưu tập thời trang">
+            <div className="wrap">
+              <Link href="/san-pham">Hàng mới về</Link>
+              {[
+                "Áo sơ mi",
+                "Áo thun",
+                "Đầm",
+                "Váy",
+                "Áo khoác",
+                "Thể thao",
+              ].map((q) => (
+                <Link key={q} href={{ pathname: "/san-pham", query: { q } }}>
+                  {q}
+                </Link>
+              ))}
+              <Link href="/#lookbook">Lookbook</Link>
+            </div>
+          </nav>
         </header>
         {children}
         <div className="border-t bg-white">

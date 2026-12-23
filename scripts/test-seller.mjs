@@ -137,6 +137,7 @@ const shop = {
 await call("seller/shop", "POST", shop, 201);
 assert.equal(inbox[0].to.address, "mtsoft2026@gmail.com");
 await call("seller/products", "GET", undefined, 403);
+await call("admin/categories", "GET", undefined, 403);
 const approval = { shopId: 1, status: "approved" };
 await call("admin/shops", "PATCH", approval, 403);
 session = { user: { id: "2", email: "mtsoft2026@gmail.com" } };
@@ -167,6 +168,29 @@ const token = await config.callbacks.jwt({
 });
 session = await config.callbacks.session({ session, token });
 assert.equal(session.primaryAdmin, true);
+const adminSession = session;
+const catPath = "admin/categories";
+const sampleCat = { name: "Áo len", slug: "ao-len" };
+const createCat = async (data) =>
+  (await call(catPath, "POST", data, 201)).category;
+const parent = await createCat(sampleCat);
+await call(catPath, "POST", sampleCat, 409);
+const child = await createCat({
+  name: "Áo ấm",
+  slug: "ao-am",
+  parentId: parent.id,
+});
+const mutateCat = (categoryId, method, data, status = 200) =>
+  call(catPath + "/[categoryId]", method, data, status, { categoryId });
+await mutateCat(parent.id, "PATCH", { ...sampleCat, parentId: child.id }, 409);
+await mutateCat(parent.id, "DELETE", undefined, 409);
+await mutateCat(parent.id, "PATCH", { ...sampleCat, name: "Áo len nữ" });
+assert.equal(
+  (await call(catPath, "GET")).categories.find((c) => c.id === parent.id).name,
+  "Áo len nữ",
+);
+await mutateCat(child.id, "DELETE");
+await mutateCat(parent.id, "DELETE");
 await call("admin/shops", "PATCH", approval);
 await call("admin/shops", "PATCH", approval);
 assert.equal(inbox.length, 3);
@@ -600,6 +624,8 @@ assert.equal(
   ).rows[0].n,
   400,
 );
+session = adminSession;
+await mutateCat("1", "DELETE", undefined, 409);
 await db.close();
 console.log(
   "Seller workflow passed • PostgreSQL in memory • mocked sessions and SMTP",

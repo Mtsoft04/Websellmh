@@ -1,5 +1,6 @@
 "use client";
 
+import Activity from "./activity";
 import Link from "next/link";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
@@ -22,7 +23,16 @@ type Product = {
 
 export function SearchCatalog() {
   const params = useSearchParams();
-  return <Catalog key={params.toString()} query={params.toString()} />;
+  const label = params.get("category") || params.get("q") || "Hàng mới về";
+  return (
+    <>
+      <header className="collectionTitle">
+        <Link href="/">Trang chủ</Link> / <Link href="/san-pham">Sản phẩm</Link>
+        <h1>{label}</h1>
+      </header>
+      <Catalog key={params.toString()} query={params.toString()} />
+    </>
+  );
 }
 
 export default function Catalog({
@@ -34,6 +44,7 @@ export default function Catalog({
   const [products, setProducts] = useState<Product[]>();
   const [categories, setCategories] = useState<string[]>([]);
   const [limit, setLimit] = useState(24);
+  const [dense, setDense] = useState(false);
   const [sort, setSort] = useState("new");
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -70,12 +81,14 @@ export default function Catalog({
   function categoryLink(name: string) {
     const next = new URLSearchParams(query);
     next.delete("categoryId");
+    next.delete("q");
     if (name) next.set("category", name);
     else next.delete("category");
     return path + "?" + next;
   }
   return (
     <>
+      {products?.length ? <Activity items={products} /> : null}
       {!preview && (
         <>
           <nav
@@ -97,42 +110,64 @@ export default function Catalog({
               </Link>
             ))}
           </nav>
-          <form
-            action={path}
-            className="grid grid-cols-2 gap-3 rounded-2xl bg-white p-4 md:grid-cols-[2fr_1fr_1fr_auto]"
-          >
-            {params.get("category") && (
-              <input
-                type="hidden"
-                name="category"
-                value={params.get("category") ?? ""}
-              />
+          <details
+            className="filters"
+            open={["size", "color", "minPrice", "maxPrice"].some((k) =>
+              params.has(k),
             )}
-            {(
-              [
-                ["q", "Tìm tên sản phẩm", 100],
-                ["color", "Màu sắc", 50],
-                ["size", "Kích cỡ", 20],
-              ] as const
-            ).map(([key, label, max]) => (
-              <input
-                key={key}
-                name={key}
-                maxLength={max}
-                aria-label={label}
-                defaultValue={params.get(key) ?? ""}
-                placeholder={label}
-                className="rounded-xl bg-slate-50 border px-4 py-3 text-sm"
-              />
-            ))}
-            <button className="rounded-xl bg-blue-700 px-6 py-3 text-sm font-semibold text-white">
-              Áp dụng
-            </button>
-          </form>
+          >
+            <summary>Bộ lọc sản phẩm</summary>
+            <form
+              action={path}
+              className="grid grid-cols-2 gap-3 rounded-2xl bg-white p-4 md:grid-cols-3"
+            >
+              {params.get("category") && (
+                <input
+                  type="hidden"
+                  name="category"
+                  value={params.get("category") ?? ""}
+                />
+              )}
+              {(
+                [
+                  ["q", "Tìm tên sản phẩm", 100],
+                  ["color", "Màu sắc", 50],
+                  ["size", "Kích cỡ", 20],
+                  ["minPrice", "Giá từ (₫)", 12],
+                  ["maxPrice", "Giá đến (₫)", 12],
+                ] as const
+              ).map(([key, label, max]) => (
+                <input
+                  key={key}
+                  name={key}
+                  type={key.endsWith("Price") ? "number" : "text"}
+                  min={key.endsWith("Price") ? 0 : undefined}
+                  maxLength={max}
+                  aria-label={label}
+                  defaultValue={params.get(key) ?? ""}
+                  placeholder={label}
+                  className="rounded-xl bg-slate-50 border px-4 py-3 text-sm"
+                />
+              ))}
+              <button className="rounded-xl bg-blue-700 px-6 py-3 text-sm font-semibold text-white">
+                Áp dụng
+              </button>
+            </form>
+            <Link className="text-sm text-blue-700 underline" href={path}>
+              Xóa bộ lọc
+            </Link>
+          </details>
           <div className="my-5 flex flex-wrap items-center justify-between gap-3">
             <strong>
               {products ? products.length + " sản phẩm" : "Kết quả"}
             </strong>
+            <button
+              className="ml-auto rounded-lg border bg-white px-3 py-2 text-sm"
+              aria-pressed={dense}
+              onClick={() => setDense(!dense)}
+            >
+              {dense ? "Ảnh lớn" : "Xem thu gọn"}
+            </button>
             <select
               className="rounded-lg border bg-white px-3 py-2 text-sm"
               aria-label="Sắp xếp"
@@ -180,13 +215,13 @@ export default function Catalog({
           )}
         </p>
       ) : (
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+        <div className={"fashionGrid " + (dense ? "compact" : "")}>
           {ordered?.slice(0, preview ? 8 : limit).map((p) => (
             <article
               className="group relative overflow-hidden rounded-2xl bg-white border transition-shadow hover:shadow-lg"
               key={p.id}
             >
-              <div className="relative aspect-square grid place-items-center bg-blue-50 text-slate-500">
+              <div className="fashionPhoto relative aspect-square grid place-items-center bg-blue-50 text-slate-500">
                 {p.image_url ? (
                   <Image
                     src={p.image_url}
@@ -213,7 +248,7 @@ export default function Catalog({
                     className="after:absolute after:inset-0"
                     href={`/san-pham/${p.slug}?variant=${p.variant_id}`}
                   >
-                    {p.name}
+                    {p.name.replace(" · " + p.shop_name, "")}
                   </Link>
                 </h3>
                 <strong className="text-lg text-blue-700">

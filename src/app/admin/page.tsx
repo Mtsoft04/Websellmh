@@ -1,7 +1,8 @@
 "use client";
 
 import AdminVerify from "./verify";
-import { FormEvent, useEffect, useState } from "react";
+import Categories, { type Category } from "./categories";
+import { useEffect, useState } from "react";
 
 export default function AdminPage() {
   const [allowed, setAllowed] = useState(false);
@@ -15,9 +16,7 @@ export default function AdminPage() {
       mail_sent_at: string | null;
     }[]
   >([]);
-  const [categories, setCategories] = useState<
-    { id: number; name: string; slug: string }[]
-  >([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<
     { id: number; name: string; shop_name: string; status: string }[]
   >([]);
@@ -69,23 +68,6 @@ export default function AdminPage() {
             : "Đã cập nhật shop."),
     );
     await load();
-  }
-
-  async function createCategory(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const response = await fetch("/api/admin/categories", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name: form.get("name"),
-        slug: form.get("slug"),
-        parentId: form.get("parentId") ? Number(form.get("parentId")) : null,
-      }),
-    });
-    const data = await response.json();
-    setMessage(response.ok ? "Đã tạo danh mục." : data.error);
-    if (response.ok) await load();
   }
 
   async function updateProduct(productId: number, status: string) {
@@ -146,40 +128,7 @@ export default function AdminPage() {
           </div>
         ))}
       </section>
-      <section className="mt-8">
-        <h2 className="font-semibold">Danh mục</h2>
-        <form
-          onSubmit={createCategory}
-          className="mt-3 grid gap-3 rounded-xl border p-4 sm:grid-cols-3"
-        >
-          <input
-            name="name"
-            className="rounded-lg border px-3 py-2"
-            placeholder="Tên danh mục"
-            required
-          />
-          <input
-            name="slug"
-            className="rounded-lg border px-3 py-2"
-            placeholder="slug-danh-muc"
-            required
-          />
-          <input
-            name="parentId"
-            type="number"
-            className="rounded-lg border px-3 py-2"
-            placeholder="Danh mục cha ID"
-          />
-          <button className="rounded-lg bg-black px-4 py-2 text-white sm:col-span-3">
-            Tạo danh mục
-          </button>
-        </form>
-        {categories.map((category) => (
-          <div key={category.id} className="mt-2 rounded-lg border p-3">
-            {category.name} ({category.slug})
-          </div>
-        ))}
-      </section>
+      <Categories items={categories} update={setCategories} />
       <section className="mt-8">
         <h2 className="font-semibold">Sản phẩm</h2>
         {products.map((product) => (
