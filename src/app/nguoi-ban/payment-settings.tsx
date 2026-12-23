@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect, type FormEvent } from "react";
+import { banks } from "@/lib/banks";
 import Image from "next/image";
 
 type Account = {
@@ -37,10 +38,15 @@ export default function PaymentSettings() {
   async function change(form?: FormEvent<HTMLFormElement>, remove?: string) {
     form?.preventDefault();
     const element = form?.currentTarget;
-    if (remove && !confirm("Tắt phương thức này cho các đơn mới?")) return;
+    if (remove && !confirm("Tắt tài khoản này cho các đơn mới?")) return;
     if (
       element &&
-      accounts.some((a) => a.method === method) &&
+      accounts.some(
+        (a) =>
+          a.method === method &&
+          (method === "momo" ||
+            a.provider === new FormData(element).get("provider")),
+      ) &&
       !confirm("Thay tài khoản và mã QR cho các đơn mới?")
     )
       return;
@@ -54,7 +60,7 @@ export default function PaymentSettings() {
           : {
               method: "DELETE",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ method: remove }),
+              body: JSON.stringify({ id: remove }),
             },
       );
       const data = await r.json();
@@ -81,8 +87,8 @@ export default function PaymentSettings() {
       <section>
         <h2>Tài khoản nhận tiền</h2>
         <p>
-          Shop luôn hỗ trợ COD. Thêm mã QR ngân hàng hoặc MoMo để khách chuyển
-          tiền trực tiếp. Thay đổi chỉ áp dụng cho đơn mới.
+          Shop có thể nhận tiền qua nhiều ngân hàng và MoMo. Mỗi ngân hàng dùng
+          một tài khoản. Thay đổi chỉ áp dụng cho đơn mới.
         </p>
         {accounts.map((a) => (
           <article key={a.id}>
@@ -100,20 +106,24 @@ export default function PaymentSettings() {
               </strong>
               <p>{a.holder}</p>
             </div>
-            <button disabled={busy} onClick={() => change(undefined, a.method)}>
-              Tắt phương thức
+            <button disabled={busy} onClick={() => change(undefined, a.id)}>
+              Tắt tài khoản
             </button>
           </article>
         ))}
       </section>
       <form onSubmit={change}>
-        <h2>Thêm hoặc thay đổi mã QR</h2>
+        <h2>Cấu hình tài khoản nhận tiền</h2>
         <label>
           Phương thức
           <select
             name="method"
             value={method}
-            onChange={(e) => setMethod(e.target.value)}
+            onChange={(e) => {
+              setMethod(e.target.value);
+              setPreview("");
+              setNotice("");
+            }}
           >
             <option value="bank_transfer">Chuyển khoản ngân hàng</option>
             <option value="momo">Ví MoMo</option>
@@ -122,7 +132,16 @@ export default function PaymentSettings() {
         {method === "bank_transfer" ? (
           <label>
             Ngân hàng
-            <input required name="provider" minLength={2} maxLength={80} />
+            <select name="provider" required defaultValue="">
+              <option disabled value="">
+                Chọn ngân hàng
+              </option>
+              {banks
+                .filter((b) => b.name !== "MoMo")
+                .map((b) => (
+                  <option key={b.name}>{b.name}</option>
+                ))}
+            </select>
           </label>
         ) : (
           <input type="hidden" name="provider" value="MoMo" />
@@ -132,39 +151,49 @@ export default function PaymentSettings() {
           <input
             name="number"
             required
-            pattern={method === "momo" ? "0[0-9]{9}" : "[a-zA-Z0-9]{5,34}"}
+            pattern={method === "momo" ? "0[0-9]{9}" : "[a-zA-Z0-9]{5,19}"}
           />
         </label>
         <label>
           Tên người nhận
           <input name="holder" required minLength={2} maxLength={120} />
         </label>
-        <label>
-          Ảnh mã QR nhận tiền (PNG, JPG hoặc WebP, tối đa 3 MB)
-          <input
-            name="qr"
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            required
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              setPreview(f ? URL.createObjectURL(f) : "");
-            }}
-          />
-        </label>
-        {preview && (
-          <Image
-            src={preview}
-            alt="Xem trước mã QR"
-            width={220}
-            height={220}
-            unoptimized
-          />
+        {method === "bank_transfer" ? (
+          <p>
+            VietQR sẽ được tạo tự động khi lưu. Hãy quét thử và đối chiếu tên
+            người nhận trong ứng dụng ngân hàng trước khi nhận tiền.
+          </p>
+        ) : (
+          <>
+            <label>
+              Ảnh mã QR nhận tiền (PNG, JPG hoặc WebP, tối đa 3 MB)
+              <input
+                name="qr"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                required
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  setPreview(f ? URL.createObjectURL(f) : "");
+                }}
+              />
+            </label>
+            {preview && (
+              <Image
+                src={preview}
+                alt="Xem trước mã QR"
+                width={220}
+                height={220}
+                unoptimized
+              />
+            )}
+            <p>
+              Dùng mã nhận tiền không cố định số tiền. Quét thử và kiểm tra đúng
+              tài khoản trước khi lưu. ShopSell không tự kiểm tra người nhận
+              trong ảnh.
+            </p>
+          </>
         )}
-        <p>
-          Dùng mã nhận tiền không cố định số tiền. Quét thử và kiểm tra đúng tài
-          khoản trước khi lưu. ShopSell không tự kiểm tra người nhận trong ảnh.
-        </p>
         <button disabled={busy}>Lưu tài khoản</button>
         {notice && <p role="status">{notice}</p>}
       </form>

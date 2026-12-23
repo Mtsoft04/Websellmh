@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 const querySchema = z.object({
+  similar: z.string().max(255).optional(),
   shop: z
     .string()
     .regex(/^[a-z0-9-]{1,180}$/)
@@ -36,7 +37,9 @@ export async function GET(request: Request) {
     parsed.data;
   try {
     const sql = neon(url);
+    const similar = parsed.data.similar ?? null;
     const products = await sql`
+      WITH origin AS (SELECT category_id,shop_id FROM products WHERE slug=${similar} AND status='active')
       SELECT p.id, p.name, p.slug, p.created_at,
         s.name AS shop_name,s.slug AS shop_slug, coalesce(min(v.price) FILTER (WHERE v.stock>0),min(v.price)) AS min_price,
         max(v.price) FILTER (WHERE v.stock>0) AS max_price,
@@ -54,6 +57,7 @@ export async function GET(request: Request) {
         LEFT JOIN reviews r ON r.order_item_id=oi.id WHERE pv.product_id=p.id
       ) stats ON true
       WHERE p.status = 'active' AND s.status = 'approved' AND v.is_active = TRUE
+        AND (${similar}::text IS NULL OR (p.slug<>${similar} AND (p.category_id IN (SELECT category_id FROM origin) OR p.shop_id IN (SELECT shop_id FROM origin))))
         AND (${shop ?? null}::text IS NULL OR s.slug=${shop ?? null})
         AND (${q ?? null}::text IS NULL OR p.name ILIKE '%' || ${q ?? ""} || '%')
         AND (${category ?? null}::text IS NULL OR c.name=${category ?? null})
@@ -63,11 +67,13 @@ export async function GET(request: Request) {
         AND (${minPrice ?? null}::numeric IS NULL OR v.price >= ${minPrice ?? null})
         AND (${maxPrice ?? null}::numeric IS NULL OR v.price <= ${maxPrice ?? null})
       GROUP BY p.id, p.name, p.slug, p.created_at,s.name,s.slug,stats.rating,stats.sold
-      ORDER BY p.created_at DESC, p.id DESC
+      ORDER BY (p.category_id IN (SELECT category_id FROM origin)) DESC,p.created_at DESC, p.id DESC LIMIT ${similar ? 8 : null}
     `;
-    const categories = shop
-      ? await sql`SELECT DISTINCT c.name FROM categories c JOIN products p ON p.category_id=c.id JOIN shops s ON s.id=p.shop_id WHERE s.slug=${shop} AND s.status='approved' AND p.status='active' AND EXISTS(SELECT FROM product_variants v WHERE v.product_id=p.id AND v.is_active) ORDER BY c.name`
-      : await sql`SELECT name FROM categories ORDER BY name`;
+    const categories = similar
+      ? []
+      : shop
+        ? await sql`SELECT DISTINCT c.name FROM categories c JOIN products p ON p.category_id=c.id JOIN shops s ON s.id=p.shop_id WHERE s.slug=${shop} AND s.status='approved' AND p.status='active' AND EXISTS(SELECT FROM product_variants v WHERE v.product_id=p.id AND v.is_active) ORDER BY c.name`
+        : await sql`SELECT name FROM categories ORDER BY name`;
     return NextResponse.json({
       products,
       categories: categories.map((c) => c.name),

@@ -25,7 +25,12 @@ export function SearchCatalog() {
   return <Catalog key={params.toString()} query={params.toString()} />;
 }
 
-export default function Catalog({ preview = false, query = "", shop = "" }) {
+export default function Catalog({
+  preview = false,
+  query = "",
+  shop = "",
+  similar = "",
+}) {
   const [products, setProducts] = useState<Product[]>();
   const [categories, setCategories] = useState<string[]>([]);
   const [sort, setSort] = useState("new");
@@ -34,6 +39,7 @@ export default function Catalog({ preview = false, query = "", shop = "" }) {
   const params = new URLSearchParams(query);
   const path = shop ? "/shop/" + encodeURIComponent(shop) : "/san-pham";
   const filters = new URLSearchParams(params);
+  if (similar) filters.set("similar", similar);
   if (shop) filters.set("shop", shop);
   const apiQuery = filters.toString();
   useEffect(() => {
@@ -157,7 +163,9 @@ export default function Catalog({ preview = false, query = "", shop = "" }) {
         <p role="status">Đang tải sản phẩm…</p>
       ) : !products.length ? (
         <p className="rounded-xl bg-white p-6 text-center text-slate-600">
-          {query ? (
+          {similar ? (
+            "Chưa có sản phẩm tương tự."
+          ) : query ? (
             <>
               Không tìm thấy sản phẩm phù hợp.{" "}
               <Link className="underline" href={path}>
@@ -221,6 +229,11 @@ export default function Catalog({ preview = false, query = "", shop = "" }) {
                         : "Còn hàng"}
                   </span>
                 </p>
+                {Number(p.sold) > 0 && (
+                  <p className="mt-2 text-xs text-blue-700">
+                    Khách **** đã mua hàng
+                  </p>
+                )}
               </div>
             </article>
           ))}

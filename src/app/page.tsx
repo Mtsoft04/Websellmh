@@ -45,6 +45,9 @@ export default function Home() {
           <Link href="/san-pham">Xem tất cả →</Link>
         </div>
         <Catalog preview />
+        <Link className="mt-6 inline-block text-blue-700" href="/demo">
+          Khám phá 20 gian hàng mẫu →
+        </Link>
       </section>
     </main>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import Catalog from "../catalog";
 import Shop from "./shop";
 import Image from "next/image";
 import Link from "next/link";
@@ -415,6 +416,10 @@ export default function ProductDetail({ slug }: { slug: string }) {
         ) : (
           <p>Sản phẩm chưa có đánh giá.</p>
         )}
+      </section>
+      <section className="mt-8">
+        <h2 className="mb-4 text-xl font-bold">Sản phẩm tương tự</h2>
+        <Catalog key={slug} preview similar={slug} />
       </section>
     </main>
   );

@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS shop_payment_accounts (
  active boolean NOT NULL DEFAULT true,
  created_at timestamptz NOT NULL DEFAULT now()
 );
-CREATE UNIQUE INDEX IF NOT EXISTS one_current_account ON shop_payment_accounts(shop_id,method) WHERE active;
+CREATE UNIQUE INDEX IF NOT EXISTS one_current_provider ON shop_payment_accounts(shop_id,method,provider) WHERE active;
 ALTER TABLE payments
  ADD COLUMN IF NOT EXISTS shop_order_id bigint REFERENCES shop_orders(id),
  ADD COLUMN IF NOT EXISTS account_id bigint REFERENCES shop_payment_accounts(id),

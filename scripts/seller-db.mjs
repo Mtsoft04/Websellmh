@@ -25,6 +25,19 @@ try {
       "utf8",
     ),
   );
+  await pool.query(
+    readFileSync(
+      new URL("../migrations/005-multiple-banks.sql", import.meta.url),
+      "utf8",
+    ),
+  );
+  if (process.argv.includes("--demo"))
+    await pool.query(
+      readFileSync(
+        new URL("../migrations/006-demo.sql", import.meta.url),
+        "utf8",
+      ),
+    );
   console.log("Đã cập nhật cơ sở dữ liệu người bán.");
 } catch (e) {
   console.error(

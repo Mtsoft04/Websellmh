@@ -14,6 +14,7 @@ for (let i = 0; i < 2; i++) await db.exec(read("migrations/001-seller.sql"));
 await db.exec(read("migrations/002-order-cancellation.sql"));
 await db.exec(read("migrations/003-shop-payments.sql"));
 await db.exec(read("migrations/004-shop-profile.sql"));
+await db.exec(read("migrations/005-multiple-banks.sql"));
 const inbox = [];
 let rejectMail = false;
 let session = { user: { id: "1", email: "seller@example.com" } };
@@ -118,6 +119,14 @@ async function call(
     ? res.arrayBuffer()
     : res.json();
 }
+await db.exec(read("migrations/006-demo.sql"));
+await db.exec(read("migrations/006-demo.sql"));
+assert.equal((await call("demo", "GET")).length, 400);
+assert.equal(
+  (await db.query("SELECT count(*)::int total FROM shopsell_demo.users"))
+    .rows[0].total,
+  10000,
+);
 await db.exec(`INSERT INTO users(email) VALUES ('seller@example.com'),('mtsoft2026@gmail.com'),('buyer@example.com'),('other@example.com');
 INSERT INTO categories(name,slug) VALUES ('Áo','ao');`);
 const shop = {
@@ -272,6 +281,18 @@ assert.equal(
   storefront.vouchers.find((v) => v.audience === "followers").code,
   null,
 );
+const related = await call(
+  "products",
+  "GET",
+  undefined,
+  200,
+  {},
+  "?similar=ao-thun",
+);
+assert.deepEqual(
+  related.products.map((p) => p.slug),
+  ["other"],
+);
 const scoped = await call(
   "products",
   "GET",
@@ -382,7 +403,7 @@ const seller = { user: { id: "1", email: "seller@example.com" } };
 const buyer = { user: { id: "3", email: "buyer@example.com" } };
 const other = { user: { id: "4", email: "other@example.com" } };
 await sql`INSERT INTO user_roles(user_id,role) VALUES(4,'seller')`;
-const configure = async (method, num) => {
+const configure = async (method, num, provider = "Vietcombank") => {
   const fields = new FormData();
   fields.set("method", method);
   fields.set("provider", "Test Bank");
@@ -394,20 +415,44 @@ const configure = async (method, num) => {
     "test.webp",
   );
   await call("seller/payment-accounts", "POST", fields, 400);
-  fields.set(
-    "qr",
-    new Blob([await QRCode.toBuffer("TEST ONLY " + num, { width: 360 })], {
-      type: "image/png",
-    }),
-    "qr.png",
-  );
+  if (method === "bank_transfer") {
+    fields.set("provider", provider);
+    fields.delete("qr");
+  } else
+    fields.set(
+      "qr",
+      new Blob([await QRCode.toBuffer("TEST ONLY " + num, { width: 360 })], {
+        type: "image/png",
+      }),
+      "qr.png",
+    );
   await call("seller/payment-accounts", "POST", fields);
   return (await call("seller/payment-accounts", "GET")).accounts.find(
-    (a) => a.method === method,
+    (a) =>
+      a.method === method && (method === "momo" || a.provider === provider),
   ).id;
 };
 session = seller;
 const bank = await configure("bank_transfer", "0011223344");
+const secondBank = await configure("bank_transfer", "0099123456", "ACB");
+assert.equal((await call("seller/payment-accounts", "GET")).accounts.length, 2);
+await call("seller/payment-accounts", "DELETE", { id: secondBank });
+const pngBuffer = await call("qr/[id]", "GET", undefined, 200, { id: bank });
+const { data: pixels, info } = await nativeRequire("sharp")(
+  Buffer.from(pngBuffer),
+)
+  .ensureAlpha()
+  .raw()
+  .toBuffer({ resolveWithObject: true });
+const payload = nativeRequire("jsqr")(
+  new Uint8ClampedArray(pixels),
+  info.width,
+  info.height,
+).data;
+assert.match(
+  payload,
+  /0006970436011000112233440208QRIBFTTA53037045802VN6304[A-F0-9]{4}$/,
+);
 session = other;
 const wallet = await configure("momo", "0900000000");
 session = buyer;
