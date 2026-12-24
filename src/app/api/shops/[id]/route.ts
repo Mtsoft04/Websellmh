@@ -15,7 +15,7 @@ export async function GET(_request: Request, { params }: Context) {
   const uid = (await auth())?.user?.id ?? null;
   const sql = neon(process.env.DATABASE_URL!);
   const [shop] =
-    await sql`SELECT id::text AS id,appearance,slug,name,description,logo_url,cover_url,created_at,shop_eligible(id,${uid},'followers') AS following,
+    await sql`SELECT id::text AS id,owner_id IS NOT DISTINCT FROM ${uid} AND owner_id IS NOT NULL AS mine,appearance,slug,name,description,logo_url,cover_url,created_at,shop_eligible(id,${uid},'followers') AS following,
  (SELECT count(*) FROM shop_followers WHERE shop_id=s.id) AS followers
  FROM shops s WHERE (CASE WHEN ${bySlug} THEN slug=${String(key)} ELSE id=${bySlug ? null : key} END) AND status='approved'`;
   if (!shop)
@@ -25,7 +25,7 @@ export async function GET(_request: Request, { params }: Context) {
  FROM shop_vouchers v WHERE shop_id=${shop.id} AND active AND expires_at>now()
  AND NOT EXISTS(SELECT FROM voucher_uses WHERE voucher_id=v.id AND user_id=${uid}) ORDER BY percent DESC`;
   return Response.json(
-    { shop, vouchers },
+    { shop, vouchers, signedIn: !!uid },
     { headers: { "Cache-Control": "private,no-store" } },
   );
 }

@@ -1,5 +1,5 @@
 .workspace {
-  width: min(94%, 980px);
+  width: min(94%, 1320px);
   padding: 32px 0 64px;
   margin-inline: auto;
   color: #163153;
@@ -18,7 +18,8 @@
   overflow-wrap: anywhere;
 }
 .workspace header {
-  padding: 28px;
+  margin-top: 14px;
+  padding: 24px;
   background: linear-gradient(125deg, #073f9d, #096be5);
   color: white;
   border-radius: 18px;
@@ -129,5 +130,109 @@
   .workspace nav button {
     padding: 10px 8px;
     font-size: 13px;
+  }
+}
+.workspace:not(:has(.dashboard)) {
+  max-width: 900px;
+}
+.dashboard {
+  display: grid;
+  grid-template-columns: 222px minmax(0, 1fr);
+  gap: 26px;
+  align-items: start;
+  margin-top: 22px;
+}
+.workspace .sidebar {
+  display: grid;
+  gap: 18px;
+  background: white;
+  border: 1px solid #dae5f5;
+  border-radius: 16px;
+  padding: 16px;
+  position: sticky;
+  top: 12px;
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+}
+.sidebar small {
+  display: block;
+  font-size: 11px;
+  text-transform: uppercase;
+  color: #536987;
+  margin: 4px 12px 8px;
+}
+.workspace .sidebar button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 9px 12px;
+  font-weight: 600;
+}
+.workspace .sidebar button[aria-pressed="false"] {
+  background: transparent;
+  color: #344c68;
+}
+.workspace .sidebar button[aria-pressed="false"]:hover {
+  background: #edf5ff;
+}
+.sidebar a {
+  border-top: 1px solid #dae5f5;
+  padding: 14px 0 0 10px;
+  font-size: 14px;
+}
+.content > h2 {
+  font-size: 26px;
+  margin: 4px 0 12px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.workspace .actions button:not(:first-child) {
+  background: white;
+  color: #1759b5;
+  border: 1px solid #cbdcf1;
+}
+.content > div > section:has(> strong) {
+  padding: 18px;
+  align-content: space-between;
+  overflow-wrap: anywhere;
+  border-top: 3px solid #4285ef;
+}
+.content > div > section:nth-child(3):has(> strong) {
+  border-top-color: #e79b28;
+}
+@media (max-width: 900px) {
+  .dashboard {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .workspace .sidebar,
+  .sidebar > div {
+    display: flex;
+    gap: 6px;
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+  .workspace .sidebar {
+    position: static;
+    padding: 8px;
+  }
+  .sidebar small {
+    display: none;
+  }
+  .sidebar a {
+    padding: 8px;
+    border: 0;
+  }
+  .workspace .sidebar button {
+    width: auto;
+  }
+  .workspace header {
+    padding: 18px;
+  }
+  .content > div > section:has(> strong) {
+    padding: 12px;
   }
 }

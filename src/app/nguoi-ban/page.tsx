@@ -241,7 +241,7 @@ export default function SellerPage() {
   }
   return (
     <main data-dashboard className={styles.workspace}>
-      <Link href="/">← ShopSell</Link>
+      <Link href="/?shops=all">← Tất cả shop</Link>
       <header>
         <div>
           <small>SHOPSELL / KÊNH NGƯỜI BÁN</small>
@@ -362,349 +362,371 @@ export default function SellerPage() {
           </button>
         </section>
       ) : (
-        <>
-          <p className={styles.notice}>
-            <Link href={"/shop/" + shop.slug + "/admin"}>
-              Dashboard chi nhánh · /shop/{shop.slug}/admin
-            </Link>
-          </p>
-          <nav>
+        <div className={styles.dashboard}>
+          <nav className={styles.sidebar} aria-label="Quản trị shop">
             {[
-              "Tổng quan",
-              "Khách hàng",
-              "Kho hàng",
-              "Nhân viên",
-              "Danh mục",
-              "Giao diện",
-              "Hồ sơ shop",
-              "Sản phẩm",
-              "Đăng sản phẩm",
-              "Đơn hàng",
-              "Thanh toán",
-              "Voucher",
-            ].map((label) => (
-              <button
-                key={label}
-                aria-pressed={label === tab}
-                disabled={busy}
-                onClick={() => {
-                  if (tab !== label) {
-                    setTab(label);
-                    setMessage("");
-                    setPhotos([]);
-                    setKeys([0]);
-                  }
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </nav>
-          {tab === "Kho hàng" ? (
-            <Inventory slug={shop.slug} />
-          ) : tab === "Nhân viên" ? (
-            <Staff slug={shop.slug} />
-          ) : tab === "Tổng quan" || tab === "Khách hàng" ? (
-            <Overview clients={tab === "Khách hàng"} />
-          ) : tab === "Danh mục" ? (
-            <BranchCategories reload={() => void load()} />
-          ) : tab === "Giao diện" ? (
-            <Design
-              value={{ ...defaults, ...shop.appearance }}
-              saved={(appearance) => setShop({ ...shop, appearance })}
-            />
-          ) : tab === "Hồ sơ shop" ? (
-            <ProfileForm
-              shop={shop}
-              onSave={(profile) => setShop({ ...shop, ...profile })}
-            />
-          ) : tab === "Thanh toán" ? (
-            <PaymentSettings />
-          ) : tab === "Đơn hàng" ? (
-            <SellerOrders />
-          ) : tab === "Sản phẩm" ? (
-            <section>
-              <h2>Danh sách sản phẩm ({products.length})</h2>
-              {!products.length && (
-                <p>
-                  Bạn chưa đăng sản phẩm nào. Chọn “Đăng sản phẩm” để bắt đầu.
-                </p>
-              )}
-              {products.map((p) => (
-                <article key={p.id}>
-                  <div>
-                    {p.status === "active" ? (
-                      <Link href={"/san-pham/" + p.slug}>{p.name} ↗</Link>
-                    ) : (
-                      <strong>{p.name}</strong>
-                    )}
-                    <p>
-                      {p.price ? money(p.price) : "Chưa có giá"} · Kho{" "}
-                      {p.stock ?? 0} ·{" "}
-                      {
-                        (
-                          {
-                            active: "Đang bán",
-                            hidden: "Đã ẩn",
-                            draft: "Bản nháp",
-                            banned: "Bị khóa",
-                          } as Record<string, string>
-                        )[p.status]
+              ["Kinh doanh", "Tổng quan", "Đơn hàng", "Khách hàng", "Voucher"],
+              ["Hàng hóa", "Sản phẩm", "Đăng sản phẩm", "Danh mục", "Kho hàng"],
+              [
+                "Thiết lập",
+                "Hồ sơ shop",
+                "Giao diện",
+                "Thanh toán",
+                "Nhân viên",
+              ],
+            ].map(([group, ...labels]) => (
+              <div key={group}>
+                <small>{group}</small>
+                {labels.map((label) => (
+                  <button
+                    key={label}
+                    aria-pressed={label === tab}
+                    disabled={busy}
+                    onClick={() => {
+                      if (tab !== label) {
+                        setTab(label);
+                        setMessage("");
+                        setPhotos([]);
+                        setKeys([0]);
                       }
-                    </p>
-                  </div>
-                  {p.status !== "banned" && (
-                    <button
-                      disabled={busy || !p.price}
-                      onClick={() =>
-                        run(async () => {
-                          await write(
-                            "products/" + p.id,
-                            {
-                              status:
-                                p.status === "active" ? "hidden" : "active",
-                            },
-                            "PATCH",
-                          );
-                          return "Đã cập nhật trạng thái.";
-                        })
-                      }
-                    >
-                      {p.status === "active" ? "Ẩn sản phẩm" : "Đăng bán"}
-                    </button>
-                  )}
-                </article>
-              ))}
-            </section>
-          ) : tab === "Đăng sản phẩm" ? (
-            <form onSubmit={submit} key="product">
-              <h2>Thông tin sản phẩm</h2>
-              <label>
-                Ảnh sản phẩm · 1–5 ảnh, ảnh đầu làm bìa
-                <input
-                  type="file"
-                  accept="image/jpeg,image/webp,image/png"
-                  name="photos"
-                  multiple
-                  required
-                  onChange={(e) =>
-                    setPhotos(
-                      Array.from(e.target.files ?? [])
-                        .slice(0, 5)
-                        .map((f) => URL.createObjectURL(f)),
-                    )
-                  }
-                />
-              </label>
-              <div className="flex flex-wrap gap-2">
-                {photos.map((src, i) => (
-                  <Image
-                    key={src}
-                    alt={"Ảnh " + (i + 1)}
-                    width={88}
-                    height={88}
-                    className="rounded-lg object-cover h-22"
-                    unoptimized
-                    src={src}
-                  />
+                    }}
+                  >
+                    {label}
+                  </button>
                 ))}
               </div>
-              <div className={styles.fields}>
-                <label>
-                  Tên sản phẩm
-                  <input name="name" required minLength={2} maxLength={255} />
-                </label>
-                <label>
-                  Danh mục
-                  <select name="categoryId" required defaultValue="">
-                    <option value="">
-                      {categories.length
-                        ? "Chọn danh mục"
-                        : "Liên hệ quản trị để thêm danh mục"}
-                    </option>
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Chất liệu
-                  <input name="material" maxLength={100} />
-                </label>
-                <label>
-                  Đối tượng
-                  <select name="gender">
-                    <option value="unisex">Unisex</option>
-                    <option value="male">Nam</option>
-                    <option value="female">Nữ</option>
-                    <option value="kids">Trẻ em</option>
-                  </select>
-                </label>
+            ))}
+            <Link href={"/shop/" + shop.slug + "/admin"}>
+              Quản lý chi nhánh ↗
+            </Link>
+          </nav>
+          <div className={styles.content}>
+            <h2>{tab}</h2>
+            {tab === "Tổng quan" && (
+              <div className={styles.actions}>
+                {["Đăng sản phẩm", "Đơn hàng", "Kho hàng"].map((action, i) => (
+                  <button
+                    key={action}
+                    disabled={busy}
+                    onClick={() => setTab(action)}
+                  >
+                    {["+ Đăng sản phẩm", "Xử lý đơn hàng", "Kiểm tra kho"][i]}
+                  </button>
+                ))}
               </div>
-              <label>
-                Mô tả
-                <textarea
-                  name="description"
-                  rows={4}
-                  required
-                  maxLength={10000}
-                />
-              </label>
-              <h2>Phân loại, giá và tồn kho</h2>
-              {keys.map((k) => (
-                <fieldset key={k} className={styles.variants}>
-                  <label>
-                    Màu
-                    <input required name={"color" + k} maxLength={50} />
-                  </label>
-                  <label>
-                    Kích cỡ
-                    <input required name={"size" + k} maxLength={20} />
-                  </label>
-                  <label>
-                    Giá bán (₫)
-                    <input
-                      type="number"
-                      required
-                      name={"price" + k}
-                      min={1}
-                      max={999999999999}
+            )}
+            {tab === "Kho hàng" ? (
+              <Inventory slug={shop.slug} />
+            ) : tab === "Nhân viên" ? (
+              <Staff slug={shop.slug} />
+            ) : tab === "Tổng quan" || tab === "Khách hàng" ? (
+              <Overview clients={tab === "Khách hàng"} />
+            ) : tab === "Danh mục" ? (
+              <BranchCategories reload={() => void load()} />
+            ) : tab === "Giao diện" ? (
+              <Design
+                value={{ ...defaults, ...shop.appearance }}
+                saved={(appearance) => setShop({ ...shop, appearance })}
+              />
+            ) : tab === "Hồ sơ shop" ? (
+              <ProfileForm
+                shop={shop}
+                onSave={(profile) => setShop({ ...shop, ...profile })}
+              />
+            ) : tab === "Thanh toán" ? (
+              <PaymentSettings />
+            ) : tab === "Đơn hàng" ? (
+              <SellerOrders />
+            ) : tab === "Sản phẩm" ? (
+              <section>
+                <h2>Danh sách sản phẩm ({products.length})</h2>
+                {!products.length && (
+                  <p>
+                    Bạn chưa đăng sản phẩm nào. Chọn “Đăng sản phẩm” để bắt đầu.
+                  </p>
+                )}
+                {products.map((p) => (
+                  <article key={p.id}>
+                    <div>
+                      {p.status === "active" ? (
+                        <Link href={"/san-pham/" + p.slug}>{p.name} ↗</Link>
+                      ) : (
+                        <strong>{p.name}</strong>
+                      )}
+                      <p>
+                        {p.price ? money(p.price) : "Chưa có giá"} · Kho{" "}
+                        {p.stock ?? 0} ·{" "}
+                        {
+                          (
+                            {
+                              active: "Đang bán",
+                              hidden: "Đã ẩn",
+                              draft: "Bản nháp",
+                              banned: "Bị khóa",
+                            } as Record<string, string>
+                          )[p.status]
+                        }
+                      </p>
+                    </div>
+                    {p.status !== "banned" && (
+                      <button
+                        disabled={busy || !p.price}
+                        onClick={() =>
+                          run(async () => {
+                            await write(
+                              "products/" + p.id,
+                              {
+                                status:
+                                  p.status === "active" ? "hidden" : "active",
+                              },
+                              "PATCH",
+                            );
+                            return "Đã cập nhật trạng thái.";
+                          })
+                        }
+                      >
+                        {p.status === "active" ? "Ẩn sản phẩm" : "Đăng bán"}
+                      </button>
+                    )}
+                  </article>
+                ))}
+              </section>
+            ) : tab === "Đăng sản phẩm" ? (
+              <form onSubmit={submit} key="product">
+                <h2>Thông tin sản phẩm</h2>
+                <label>
+                  Ảnh sản phẩm · 1–5 ảnh, ảnh đầu làm bìa
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/webp,image/png"
+                    name="photos"
+                    multiple
+                    required
+                    onChange={(e) =>
+                      setPhotos(
+                        Array.from(e.target.files ?? [])
+                          .slice(0, 5)
+                          .map((f) => URL.createObjectURL(f)),
+                      )
+                    }
+                  />
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {photos.map((src, i) => (
+                    <Image
+                      key={src}
+                      alt={"Ảnh " + (i + 1)}
+                      width={88}
+                      height={88}
+                      className="rounded-lg object-cover h-22"
+                      unoptimized
+                      src={src}
                     />
-                  </label>
-                  <label>
-                    Tồn kho
-                    <input type="number" required name={"stock" + k} min={0} />
-                  </label>
-                  {keys.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => setKeys(keys.filter((i) => i !== k))}
-                    >
-                      Xóa
-                    </button>
-                  )}
-                </fieldset>
-              ))}
-              <button
-                type="button"
-                disabled={keys.length >= 30}
-                onClick={() => setKeys([...keys, Math.max(...keys) + 1])}
-              >
-                + Thêm phân loại
-              </button>
-              <label>
-                Trạng thái
-                <select name="status">
-                  <option value="active">Đăng bán ngay</option>
-                  <option value="draft">Lưu bản nháp</option>
-                </select>
-              </label>
-              <button disabled={busy}>
-                {busy ? "Đang lưu…" : "Lưu sản phẩm"}
-              </button>
-            </form>
-          ) : (
-            <>
-              <form onSubmit={submit} key="voucher">
-                <h2>Tạo voucher</h2>
-                <p>
-                  Mỗi khách dùng một lần. Mức giảm chỉ áp dụng cho sản phẩm của
-                  shop bạn.
-                </p>
+                  ))}
+                </div>
                 <div className={styles.fields}>
                   <label>
-                    Mã voucher
-                    <input
-                      name="code"
-                      required
-                      placeholder="SHOP10"
-                      pattern="[a-zA-Z0-9_\-]{3,24}"
-                      maxLength={24}
-                    />
+                    Tên sản phẩm
+                    <input name="name" required minLength={2} maxLength={255} />
                   </label>
                   <label>
-                    Khách được dùng
-                    <select name="audience">
-                      {Object.entries(audiences).map(([k, l]) => (
-                        <option key={k} value={k}>
-                          {l}
+                    Danh mục
+                    <select name="categoryId" required defaultValue="">
+                      <option value="">
+                        {categories.length
+                          ? "Chọn danh mục"
+                          : "Liên hệ quản trị để thêm danh mục"}
+                      </option>
+                      {categories.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
                         </option>
                       ))}
                     </select>
                   </label>
                   <label>
-                    Mức giảm (%)
-                    <input
-                      type="number"
-                      name="percent"
-                      min={1}
-                      max={100}
-                      required
-                    />
+                    Chất liệu
+                    <input name="material" maxLength={100} />
                   </label>
                   <label>
-                    Đơn tối thiểu (₫)
-                    <input
-                      type="number"
-                      name="minimum"
-                      min={0}
-                      defaultValue="0"
-                      required
-                    />
-                  </label>
-                  <label>
-                    Hiệu lực (ngày)
-                    <input
-                      name="days"
-                      type="number"
-                      min={1}
-                      max={365}
-                      defaultValue="30"
-                      required
-                    />
+                    Đối tượng
+                    <select name="gender">
+                      <option value="unisex">Unisex</option>
+                      <option value="male">Nam</option>
+                      <option value="female">Nữ</option>
+                      <option value="kids">Trẻ em</option>
+                    </select>
                   </label>
                 </div>
-                <button disabled={busy}>Tạo voucher</button>
-              </form>
-              <section>
-                <h2>Voucher của shop ({vouchers.length})</h2>
-                {vouchers.map((v) => (
-                  <article key={v.id}>
-                    <div>
-                      <strong>
-                        {v.code} · Giảm {v.percent}%
-                      </strong>
-                      <p>
-                        {audiences[v.audience]} · Từ {money(v.minimum)} · Đã
-                        dùng {v.used} lần
-                      </p>
-                      <p>
-                        Hết hạn {new Date(v.expires_at).toLocaleString("vi-VN")}
-                      </p>
-                    </div>
-                    {v.active && new Date(v.expires_at) > new Date() ? (
+                <label>
+                  Mô tả
+                  <textarea
+                    name="description"
+                    rows={4}
+                    required
+                    maxLength={10000}
+                  />
+                </label>
+                <h2>Phân loại, giá và tồn kho</h2>
+                {keys.map((k) => (
+                  <fieldset key={k} className={styles.variants}>
+                    <label>
+                      Màu
+                      <input required name={"color" + k} maxLength={50} />
+                    </label>
+                    <label>
+                      Kích cỡ
+                      <input required name={"size" + k} maxLength={20} />
+                    </label>
+                    <label>
+                      Giá bán (₫)
+                      <input
+                        type="number"
+                        required
+                        name={"price" + k}
+                        min={1}
+                        max={999999999999}
+                      />
+                    </label>
+                    <label>
+                      Tồn kho
+                      <input
+                        type="number"
+                        required
+                        name={"stock" + k}
+                        min={0}
+                      />
+                    </label>
+                    {keys.length > 1 && (
                       <button
-                        disabled={busy}
-                        onClick={() =>
-                          run(async () => {
-                            await write("vouchers", { id: v.id }, "PATCH");
-                            return "Đã ngừng voucher.";
-                          })
-                        }
+                        type="button"
+                        onClick={() => setKeys(keys.filter((i) => i !== k))}
                       >
-                        Ngừng áp dụng
+                        Xóa
                       </button>
-                    ) : (
-                      "Đã ngừng"
                     )}
-                  </article>
+                  </fieldset>
                 ))}
-              </section>
-            </>
-          )}
-        </>
+                <button
+                  type="button"
+                  disabled={keys.length >= 30}
+                  onClick={() => setKeys([...keys, Math.max(...keys) + 1])}
+                >
+                  + Thêm phân loại
+                </button>
+                <label>
+                  Trạng thái
+                  <select name="status">
+                    <option value="active">Đăng bán ngay</option>
+                    <option value="draft">Lưu bản nháp</option>
+                  </select>
+                </label>
+                <button disabled={busy}>
+                  {busy ? "Đang lưu…" : "Lưu sản phẩm"}
+                </button>
+              </form>
+            ) : (
+              <>
+                <form onSubmit={submit} key="voucher">
+                  <h2>Tạo voucher</h2>
+                  <p>
+                    Mỗi khách dùng một lần. Mức giảm chỉ áp dụng cho sản phẩm
+                    của shop bạn.
+                  </p>
+                  <div className={styles.fields}>
+                    <label>
+                      Mã voucher
+                      <input
+                        name="code"
+                        required
+                        placeholder="SHOP10"
+                        pattern="[a-zA-Z0-9_\-]{3,24}"
+                        maxLength={24}
+                      />
+                    </label>
+                    <label>
+                      Khách được dùng
+                      <select name="audience">
+                        {Object.entries(audiences).map(([k, l]) => (
+                          <option key={k} value={k}>
+                            {l}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Mức giảm (%)
+                      <input
+                        type="number"
+                        name="percent"
+                        min={1}
+                        max={100}
+                        required
+                      />
+                    </label>
+                    <label>
+                      Đơn tối thiểu (₫)
+                      <input
+                        type="number"
+                        name="minimum"
+                        min={0}
+                        defaultValue="0"
+                        required
+                      />
+                    </label>
+                    <label>
+                      Hiệu lực (ngày)
+                      <input
+                        name="days"
+                        type="number"
+                        min={1}
+                        max={365}
+                        defaultValue="30"
+                        required
+                      />
+                    </label>
+                  </div>
+                  <button disabled={busy}>Tạo voucher</button>
+                </form>
+                <section>
+                  <h2>Voucher của shop ({vouchers.length})</h2>
+                  {vouchers.map((v) => (
+                    <article key={v.id}>
+                      <div>
+                        <strong>
+                          {v.code} · Giảm {v.percent}%
+                        </strong>
+                        <p>
+                          {audiences[v.audience]} · Từ {money(v.minimum)} · Đã
+                          dùng {v.used} lần
+                        </p>
+                        <p>
+                          Hết hạn{" "}
+                          {new Date(v.expires_at).toLocaleString("vi-VN")}
+                        </p>
+                      </div>
+                      {v.active && new Date(v.expires_at) > new Date() ? (
+                        <button
+                          disabled={busy}
+                          onClick={() =>
+                            run(async () => {
+                              await write("vouchers", { id: v.id }, "PATCH");
+                              return "Đã ngừng voucher.";
+                            })
+                          }
+                        >
+                          Ngừng áp dụng
+                        </button>
+                      ) : (
+                        "Đã ngừng"
+                      )}
+                    </article>
+                  ))}
+                </section>
+              </>
+            )}
+          </div>
+        </div>
       )}
     </main>
   );

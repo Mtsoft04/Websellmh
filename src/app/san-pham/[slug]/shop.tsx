@@ -9,7 +9,9 @@ import Support from "../../support";
 import Catalog from "../catalog";
 
 type Offers = {
+  signedIn: boolean;
   shop: {
+    mine: boolean;
     appearance: Theme;
     id: string;
     name: string;
@@ -193,7 +195,7 @@ export default function Shop({
         >
           {message}{" "}
           {message.includes("đăng nhập") && (
-            <Link href="/dang-nhap" className="underline">
+            <Link href={"/dang-nhap?shop=" + shop.slug} className="underline">
               Đăng nhập
             </Link>
           )}
@@ -272,20 +274,33 @@ export default function Shop({
         className="mb-6 text-white"
         style={{ backgroundColor: theme.accent }}
       >
-        <div className="wrap flex flex-wrap items-center gap-4 py-4">
+        <div className="wrap flex flex-wrap items-center gap-4 py-4 text-sm">
           <Link href={"/shop/" + shop.slug}>
             <Avatar compact name={shop.name} url={shop.logo_url} />
           </Link>
-          <div className="mr-auto">
+          <div className="mr-auto min-w-0 wrap-anywhere">
             <strong className="text-xl">{shop.name}</strong>
             <p>{theme.slogan}</p>
           </div>
           <Link href="/gio-hang">Giỏ hàng</Link>
           <Link href="/don-hang">Đơn hàng</Link>
-          <Link href="/dang-nhap">Tài khoản</Link>
+          {shop.mine && (
+            <Link
+              className="rounded-lg bg-white px-4 py-2 font-semibold text-slate-900"
+              href="/nguoi-ban"
+            >
+              Quản lý shop
+            </Link>
+          )}
+          <Link
+            href={data.signedIn ? "/ho-so" : "/dang-nhap?shop=" + shop.slug}
+          >
+            {data.signedIn ? "Tài khoản" : "Đăng nhập"}
+          </Link>
         </div>
         <nav className="wrap flex gap-5 overflow-auto whitespace-nowrap pb-4">
-          <Link href={"/shop/" + shop.slug}>Trang chủ</Link>
+          <Link href="/?shops=all">← Tất cả shop</Link>
+          <Link href={"/shop/" + shop.slug}>Tất cả sản phẩm</Link>
           {theme.menu
             .split(",")
             .map((v) => v.trim())
@@ -347,10 +362,12 @@ export default function Shop({
             {theme.facebook && (
               <a href={"https://facebook.com/" + theme.facebook}>Facebook</a>
             )}
-            <Link href={"/shop/" + shop.slug + "/admin"}>
-              Quản lý chi nhánh
-            </Link>
-            <Link href="/">ShopSell</Link>
+            {shop.mine && (
+              <Link href={"/shop/" + shop.slug + "/admin"}>
+                Quản lý chi nhánh
+              </Link>
+            )}
+            <Link href="/?shops=all">ShopSell</Link>
           </div>
         </footer>
       </div>
