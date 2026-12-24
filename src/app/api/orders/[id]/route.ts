@@ -26,7 +26,7 @@ export async function PATCH(
       await client.query("BEGIN");
       // Lock the parent first so two concurrent cancellations cannot restore stock twice.
       const owned = await client.query(
-        "SELECT id FROM orders WHERE id=$1 AND user_id=$2 FOR UPDATE",
+        "SELECT id FROM orders WHERE id=$1 AND user_id=$2 AND NOT EXISTS(SELECT FROM shop_orders WHERE order_id=$1 AND shop_id IS DISTINCT FROM account_shop($2)) FOR UPDATE",
         [id, userId],
       );
       if (!owned.rowCount) {

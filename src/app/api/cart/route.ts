@@ -55,7 +55,7 @@ export async function GET(request: Request) {
     );
   if (new URL(request.url).searchParams.has("count")) {
     const [row] =
-      await authResult.sql`SELECT coalesce(sum(ci.quantity),0) AS count FROM cart_items ci JOIN carts c ON ci.cart_id=c.id WHERE c.user_id=${authResult.userId}`;
+      await authResult.sql`SELECT coalesce(sum(ci.quantity),0) AS count FROM cart_items ci JOIN carts c ON ci.cart_id=c.id JOIN product_variants v ON v.id=ci.variant_id JOIN products p ON p.id=v.product_id WHERE p.shop_id=account_shop(c.user_id) AND c.user_id=${authResult.userId}`;
     return Response.json({ count: Number(row.count) });
   }
   const [cart] =
@@ -70,7 +70,7 @@ export async function GET(request: Request) {
     JOIN product_variants v ON v.id = ci.variant_id
     JOIN products p ON p.id = v.product_id
     JOIN shops s ON s.id = p.shop_id
-    WHERE ci.cart_id = ${cart.id}
+    WHERE s.id=account_shop(${authResult.userId}) AND ci.cart_id = ${cart.id}
   `
     : [];
   return NextResponse.json({ items });
@@ -104,7 +104,7 @@ export async function POST(request: Request) {
     FROM product_variants v
     JOIN products p ON p.id = v.product_id
     JOIN shops s ON s.id = p.shop_id
-    WHERE v.id = ${parsed.data.variantId}
+    WHERE s.id=account_shop(${authResult.userId}) AND v.id = ${parsed.data.variantId}
   `;
   if (
     !variant ||
@@ -166,7 +166,7 @@ export async function PATCH(request: Request) {
     await authResult.sql`DELETE FROM cart_items WHERE cart_id = ${cart.id} AND variant_id = ${parsed.data.variantId}`;
   } else {
     const [variant] =
-      await authResult.sql`SELECT stock FROM product_variants WHERE id = ${parsed.data.variantId}`;
+      await authResult.sql`SELECT stock FROM product_variants v JOIN products p ON p.id=v.product_id WHERE p.shop_id=account_shop(${authResult.userId}) AND v.id = ${parsed.data.variantId}`;
     if (!variant || parsed.data.quantity > variant.stock)
       return NextResponse.json(
         { error: "Số lượng vượt quá tồn kho." },

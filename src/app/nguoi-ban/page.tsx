@@ -132,6 +132,10 @@ export default function SellerPage() {
 
   async function load(signal?: AbortSignal) {
     const response = await fetch("/api/seller/shop", { signal });
+    if (response.status === 403) {
+      window.location.replace("/");
+      return;
+    }
     if (response.status === 401) {
       setGuest(true);
       return;
@@ -241,7 +245,7 @@ export default function SellerPage() {
   }
   return (
     <main data-dashboard className={styles.workspace}>
-      <Link href="/?shops=all">← Tất cả shop</Link>
+      <Link href="/ho-so">← Tài khoản</Link>
       <header>
         <div>
           <small>SHOPSELL / KÊNH NGƯỜI BÁN</small>
@@ -251,12 +255,31 @@ export default function SellerPage() {
           <div>
             {shop.followers} người theo dõi
             {shop.status === "approved" && (
-              <Link
-                className="block text-white! underline"
-                href={"/shop/" + shop.slug}
-              >
-                Xem gian hàng →
-              </Link>
+              <>
+                <button
+                  className="bg-white! text-blue-800!"
+                  onClick={async () => {
+                    const link = new URL(
+                      "/shop/" + shop.slug,
+                      window.location.origin,
+                    ).href;
+                    try {
+                      await navigator.clipboard.writeText(link);
+                      setMessage("Đã sao chép liên kết shop để gửi cho khách.");
+                    } catch {
+                      setMessage("Liên kết gửi khách: " + link);
+                    }
+                  }}
+                >
+                  Sao chép link shop
+                </button>
+                <Link
+                  className="block text-white! underline"
+                  href={"/shop/" + shop.slug}
+                >
+                  Xem gian hàng →
+                </Link>
+              </>
             )}
           </div>
         )}

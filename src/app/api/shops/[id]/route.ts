@@ -17,7 +17,7 @@ export async function GET(_request: Request, { params }: Context) {
   const [shop] =
     await sql`SELECT id::text AS id,owner_id IS NOT DISTINCT FROM ${uid} AND owner_id IS NOT NULL AS mine,appearance,slug,name,description,logo_url,cover_url,created_at,shop_eligible(id,${uid},'followers') AS following,
  (SELECT count(*) FROM shop_followers WHERE shop_id=s.id) AS followers
- FROM shops s WHERE (CASE WHEN ${bySlug} THEN slug=${String(key)} ELSE id=${bySlug ? null : key} END) AND status='approved'`;
+ FROM shops s WHERE (CASE WHEN ${bySlug} THEN slug=${String(key)} ELSE id=${bySlug ? null : key} END) AND (${uid}::bigint IS NULL OR s.id=account_shop(${uid})) AND status='approved'`;
   if (!shop)
     return Response.json({ error: "Shop không hoạt động." }, { status: 404 });
   const vouchers =
@@ -44,6 +44,13 @@ export async function PUT(request: Request, { params }: Context) {
   if (!Number.isSafeInteger(id) || !parsed.success)
     return new Response(null, { status: 400 });
   const sql = neon(process.env.DATABASE_URL!);
+  const [allowed] =
+    await sql`SELECT id FROM shops WHERE id=${id} AND id=account_shop(${uid}) AND status='approved'`;
+  if (!allowed)
+    return Response.json(
+      { error: "Không có quyền truy cập." },
+      { status: 403 },
+    );
   if (parsed.data.follow)
     await sql`INSERT INTO shop_followers(shop_id,user_id) SELECT id,${uid} FROM shops WHERE id=${id} AND status='approved' ON CONFLICT DO NOTHING`;
   else

@@ -1,3 +1,4 @@
+import { auth } from "@/auth";
 import { neon } from "@neondatabase/serverless";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -36,10 +37,11 @@ export async function GET(request: Request) {
   const { shop, q, category, categoryId, size, color, minPrice, maxPrice } =
     parsed.data;
   try {
+    const uid = (await auth())?.user?.id ?? null;
     const sql = neon(url);
     const similar = parsed.data.similar ?? null;
     const products = await sql`
-      WITH origin AS (SELECT category_id,shop_id FROM products WHERE slug=${similar} AND status='active')
+      WITH origin AS (SELECT category_id,shop_id FROM products WHERE (shop_id=account_shop(${uid}) OR (${uid}::bigint IS NULL AND shop_id=(SELECT id FROM shops WHERE slug=${shop ?? null}))) AND slug=${similar} AND status='active')
       SELECT p.id, p.name, p.slug, p.created_at,
         s.name AS shop_name,s.slug AS shop_slug, coalesce(min(v.price) FILTER (WHERE v.stock>0),min(v.price)) AS min_price,
         max(v.price) FILTER (WHERE v.stock>0) AS max_price,
@@ -56,7 +58,7 @@ export async function GET(request: Request) {
         JOIN shop_orders so ON so.id=oi.shop_order_id AND so.status='completed'
         LEFT JOIN reviews r ON r.order_item_id=oi.id WHERE pv.product_id=p.id
       ) stats ON true
-      WHERE c.slug NOT IN ('giay','balo','dong-ho') AND p.status = 'active' AND s.status = 'approved' AND v.is_active = TRUE
+      WHERE c.slug NOT IN ('giay','balo','dong-ho') AND p.status = 'active' AND (${uid}::bigint IS NULL OR s.id=account_shop(${uid})) AND s.status = 'approved' AND v.is_active = TRUE
         AND (${similar}::text IS NULL OR (p.slug<>${similar} AND (p.category_id IN (SELECT category_id FROM origin) OR p.shop_id IN (SELECT shop_id FROM origin))))
         AND (${shop ?? null}::text IS NULL OR s.slug=${shop ?? null})
         AND (${q ?? null}::text IS NULL OR p.name ILIKE '%' || ${q ?? ""} || '%')
@@ -72,8 +74,8 @@ export async function GET(request: Request) {
     const categories = similar
       ? []
       : shop
-        ? await sql`SELECT DISTINCT c.name FROM categories c JOIN products p ON p.category_id=c.id JOIN shops s ON s.id=p.shop_id WHERE c.slug NOT IN ('giay','balo','dong-ho') AND s.slug=${shop} AND s.status='approved' AND p.status='active' AND EXISTS(SELECT FROM product_variants v WHERE v.product_id=p.id AND v.is_active) ORDER BY c.name`
-        : await sql`SELECT DISTINCT name FROM categories c WHERE (shop_id IS NULL OR EXISTS(SELECT FROM products p JOIN shops s ON s.id=p.shop_id WHERE p.category_id=c.id AND p.status='active' AND s.status='approved')) AND slug NOT IN ('giay','balo','dong-ho') ORDER BY name`;
+        ? await sql`SELECT DISTINCT c.name FROM categories c JOIN products p ON p.category_id=c.id JOIN shops s ON s.id=p.shop_id WHERE c.slug NOT IN ('giay','balo','dong-ho') AND s.slug=${shop} AND s.status='approved' AND (${uid}::bigint IS NULL OR s.id=account_shop(${uid})) AND p.status='active' AND EXISTS(SELECT FROM product_variants v WHERE v.product_id=p.id AND v.is_active) ORDER BY c.name`
+        : await sql`SELECT DISTINCT name FROM categories c WHERE (EXISTS(SELECT FROM products p JOIN shops s ON s.id=p.shop_id WHERE p.category_id=c.id AND p.status='active' AND s.status='approved' AND (${uid}::bigint IS NULL OR s.id=account_shop(${uid})))) AND slug NOT IN ('giay','balo','dong-ho') ORDER BY name`;
     return NextResponse.json({
       products,
       categories: categories.map((c) => c.name),

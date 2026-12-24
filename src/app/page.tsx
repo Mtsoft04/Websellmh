@@ -12,13 +12,30 @@ async function Directory({ searchParams }: PageProps<"/">) {
   const uid = (await auth())?.user?.id;
   if (!process.env.DATABASE_URL) return <p>Chưa cấu hình dữ liệu gian hàng.</p>;
   const sql = neon(process.env.DATABASE_URL);
-  if (uid && params.shops !== "all" && !query) {
+  if (uid) {
     const [mine] =
-      await sql`SELECT slug,status FROM shops WHERE owner_id=${uid} ORDER BY (status='approved') DESC,id LIMIT 1`;
-    if (mine)
-      redirect(
-        mine.status === "approved" ? "/shop/" + mine.slug : "/nguoi-ban",
-      );
+      await sql`SELECT slug,status,owner_id=${uid} AS owner FROM shops WHERE id=account_shop(${uid})`;
+    if (mine?.status === "approved") redirect("/shop/" + mine.slug);
+    if (mine?.owner) redirect("/nguoi-ban");
+    return (
+      <section className="mx-auto max-w-lg space-y-4 rounded-xl border bg-white p-7">
+        <h1 className="text-2xl font-bold">
+          {mine ? "Shop tạm ngừng hoạt động" : "Tài khoản ShopSell"}
+        </h1>
+        {!mine && (
+          <Link className="block text-blue-700" href="/nguoi-ban">
+            Đăng ký mở shop →
+          </Link>
+        )}
+        <p>
+          Để mua hàng, hãy đăng xuất rồi mở liên kết do shop gửi và đăng nhập
+          bằng tài khoản khách của shop đó.
+        </p>
+        <Link href="/ho-so" className="block text-blue-700">
+          Hồ sơ và đăng xuất
+        </Link>
+      </section>
+    );
   }
   const shops =
     await sql`SELECT s.name,s.slug,s.description,s.logo_url,s.cover_url,

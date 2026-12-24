@@ -28,7 +28,7 @@ export async function POST(request: Request) {
     JOIN orders o ON o.id = so.order_id
     LEFT JOIN reviews r ON r.order_item_id = oi.id
     WHERE oi.id = ${parsed.data.orderItemId}
-      AND o.user_id = ${Number(userId)}
+      AND so.shop_id=account_shop(o.user_id) AND o.user_id = ${Number(userId)}
       AND so.status = 'completed'
       AND r.id IS NULL
   `;

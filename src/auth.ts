@@ -13,6 +13,10 @@ declare module "next-auth" {
 }
 
 const credentialsSchema = z.object({
+  shop: z
+    .string()
+    .regex(/^[a-z0-9-]{1,180}$/)
+    .optional(),
   identifier: z.string().trim().min(1).optional(),
   password: z.string().min(1).optional(),
   phone: z.string().trim().optional(),
@@ -58,6 +62,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       id: "password",
       name: "Tài khoản",
       credentials: {
+        shop: {},
         identifier: {},
         password: {},
       },
@@ -68,10 +73,17 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
         const sql = sqlClient();
         const identifier = parsed.data.identifier;
-        const [user] = await sql`
+        const [user] = parsed.data.shop
+          ? await sql`
+          SELECT u.id, u.customer_login AS username,u.customer_email AS email,u.password_hash,u.full_name,u.status
+          FROM users u JOIN shops s ON s.id=u.customer_shop_id
+          WHERE s.slug=${parsed.data.shop} AND s.status='approved'
+          AND (u.customer_login=${identifier} OR u.customer_email=${identifier})
+        `
+          : await sql`
           SELECT id, username, email, phone, password_hash, full_name, status
           FROM users
-          WHERE username = ${identifier} OR email = ${identifier}
+          WHERE customer_shop_id IS NULL AND (username = ${identifier} OR email = ${identifier})
           LIMIT 1
         `;
         if (!user?.password_hash || user.status !== "active") return null;
@@ -163,7 +175,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         token.adminUntil =
           account?.provider === "primary-admin" ? Date.now() + 8 * 3600000 : 0;
         if (user.id) token.userId = user.id;
-        if (user.email) {
+        if (account?.provider === "google" && user.email) {
           const sql = sqlClient();
           const [dbUser] =
             await sql`SELECT id FROM users WHERE email = ${user.email} LIMIT 1`;

@@ -62,7 +62,7 @@ export async function GET() {
        FROM orders o
        JOIN shop_orders so ON so.order_id = o.id
        JOIN shops s ON s.id=so.shop_id
-       WHERE o.user_id = $1
+       WHERE o.user_id = $1 AND so.shop_id=account_shop($1)
        GROUP BY o.id
        ORDER BY o.created_at DESC`,
       [Number(userId)],
@@ -128,7 +128,8 @@ export async function POST(request: Request) {
           `SELECT ci.variant_id, ci.quantity
        FROM cart_items ci
        JOIN carts c ON c.id = ci.cart_id
-       WHERE c.user_id = $1
+       JOIN product_variants v ON v.id=ci.variant_id JOIN products p ON p.id=v.product_id
+       WHERE c.user_id = $1 AND p.shop_id=account_shop($1)
        FOR SHARE OF ci`,
           [Number(userId)],
         );
@@ -158,9 +159,9 @@ export async function POST(request: Request) {
          JOIN products p ON p.id = v.product_id
          JOIN shops s ON s.id = p.shop_id
          JOIN users u ON u.id=s.owner_id
-         WHERE v.id = $1 AND v.is_active = TRUE
+         WHERE v.id = $1 AND s.id=account_shop($2) AND v.is_active = TRUE
          FOR UPDATE OF v`,
-        [cartItem.variant_id],
+        [cartItem.variant_id,userId],
       );
       const variant = variantResult.rows[0];
       if (
@@ -202,7 +203,7 @@ export async function POST(request: Request) {
         rows: [v],
       } = await client.query(
         `SELECT id,shop_id,minimum,percent,shop_eligible(shop_id,$2,audience) AS eligible
-         FROM shop_vouchers v WHERE code=$1 AND active AND expires_at>now()
+         FROM shop_vouchers v WHERE shop_id=account_shop($2) AND code=$1 AND active AND expires_at>now()
          AND NOT EXISTS (SELECT FROM voucher_uses WHERE voucher_id=v.id AND user_id=$2)
          FOR SHARE OF v`,
         [parsed.data.voucher, userId],

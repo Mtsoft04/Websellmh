@@ -69,7 +69,7 @@ export default function Shop({
         else
           setMessage(
             r.status === 404
-              ? "Shop hiện không hoạt động."
+              ? "Shop không hoạt động hoặc tài khoản của bạn không thuộc shop này."
               : "Không tải được thông tin shop.",
           );
       })
@@ -118,7 +118,12 @@ export default function Shop({
   if (!data)
     return (
       <p className="my-4 text-sm" role="status">
-        {message || "Đang tải " + (name ?? "gian hàng") + "…"}
+        {message || "Đang tải " + (name ?? "gian hàng") + "…"}{" "}
+        {message && (
+          <Link href="/" className="underline">
+            Về trang chủ
+          </Link>
+        )}
       </p>
     );
   const { shop, vouchers } = data;
@@ -282,8 +287,14 @@ export default function Shop({
             <strong className="text-xl">{shop.name}</strong>
             <p>{theme.slogan}</p>
           </div>
-          <Link href="/gio-hang">Giỏ hàng</Link>
-          <Link href="/don-hang">Đơn hàng</Link>
+          {!data.signedIn ? (
+            <Link href={"/dang-ky?shop=" + shop.slug}>Đăng ký tại shop</Link>
+          ) : (
+            <>
+              <Link href="/gio-hang">Giỏ hàng</Link>
+              <Link href="/don-hang">Đơn hàng</Link>
+            </>
+          )}
           {shop.mine && (
             <Link
               className="rounded-lg bg-white px-4 py-2 font-semibold text-slate-900"
@@ -299,7 +310,7 @@ export default function Shop({
           </Link>
         </div>
         <nav className="wrap flex gap-5 overflow-auto whitespace-nowrap pb-4">
-          <Link href="/?shops=all">← Tất cả shop</Link>
+          {!data.signedIn && <Link href="/">← Tất cả shop</Link>}
           <Link href={"/shop/" + shop.slug}>Tất cả sản phẩm</Link>
           {theme.menu
             .split(",")
@@ -367,7 +378,7 @@ export default function Shop({
                 Quản lý chi nhánh
               </Link>
             )}
-            <Link href="/?shops=all">ShopSell</Link>
+            <Link href="/">ShopSell</Link>
           </div>
         </footer>
       </div>

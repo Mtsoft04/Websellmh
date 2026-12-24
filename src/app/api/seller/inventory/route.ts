@@ -8,7 +8,7 @@ async function handle(req: Request) {
     return Response.json({ error: "Cần đăng nhập." }, { status: 401 });
   const sql = neon(process.env.DATABASE_URL!);
   const [shop] =
-    await sql`SELECT s.id FROM shops s JOIN users u ON u.id=${uid} AND u.status='active' WHERE s.slug=${slug} AND s.status='approved' AND (s.owner_id=u.id OR EXISTS(SELECT FROM shop_stock_staff a WHERE a.shop_id=s.id AND a.user_id=u.id))`;
+    await sql`SELECT s.id FROM shops s JOIN users u ON u.id=${uid} AND u.status='active' WHERE s.slug=${slug} AND s.status='approved' AND (account_shop(u.id) IS NULL OR account_shop(u.id)=s.id) AND (s.owner_id=u.id OR EXISTS(SELECT FROM shop_stock_staff a WHERE a.shop_id=s.id AND a.user_id=u.id))`;
   if (!shop)
     return Response.json(
       { error: "Không có quyền truy cập kho." },

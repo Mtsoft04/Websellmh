@@ -1,3 +1,4 @@
+import { auth } from "@/auth";
 import { neon } from "@neondatabase/serverless";
 import { NextResponse } from "next/server";
 
@@ -12,6 +13,7 @@ export async function GET(
       { status: 500 },
     );
   const { slug } = await params;
+  const uid = (await auth())?.user?.id ?? null;
   const sql = neon(url);
   const [product] = await sql`
     SELECT p.id, p.name, p.slug, p.description, p.material, p.gender,
@@ -22,7 +24,7 @@ export async function GET(
     FROM products p
     JOIN categories c ON c.id=p.category_id
     JOIN shops s ON s.id = p.shop_id
-    WHERE p.slug = ${slug} AND p.status = 'active' AND s.status = 'approved'
+    WHERE p.slug = ${slug} AND p.status = 'active' AND s.status='approved' AND (${uid}::bigint IS NULL OR s.id=account_shop(${uid}))
   `;
   if (!product)
     return NextResponse.json(
@@ -45,5 +47,5 @@ export async function GET(
     JOIN product_variants pv ON pv.id=oi.variant_id
     WHERE pv.product_id=${product.id} ORDER BY r.created_at DESC`,
   ]);
-  return NextResponse.json({ product, variants, images, reviews });
+  return NextResponse.json({ product, variants, images, reviews, signedIn: !!uid });
 }

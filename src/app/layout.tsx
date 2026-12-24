@@ -83,7 +83,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </div>
           <nav className="fashionNav" aria-label="Bộ sưu tập thời trang">
             <div className="wrap">
-              <Link href="/?shops=all">Tất cả shop</Link>
+              <Link href="/">Trang chủ</Link>
               <Link href="/san-pham">Hàng mới về</Link>
               {[
                 "Áo sơ mi",

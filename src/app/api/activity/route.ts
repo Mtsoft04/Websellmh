@@ -1,7 +1,9 @@
+import { auth } from "@/auth";
 import { neon } from "@neondatabase/serverless";
 
 // Publish aggregate counts only.
 export async function GET() {
+  const uid = (await auth())?.user?.id ?? null;
   const sql = neon(process.env.DATABASE_URL!);
   const items = await sql`
  SELECT p.name,p.slug,s.name AS shop_name,s.slug AS shop_slug,
@@ -15,10 +17,10 @@ export async function GET() {
  WHERE p.shop_id=s.id AND p.status='active' AND c.slug NOT IN ('giay','balo','dong-ho')
  AND EXISTS (SELECT FROM product_variants v WHERE v.product_id=p.id AND v.is_active AND v.stock>0)
  ORDER BY p.created_at DESC,p.id DESC LIMIT 3
- ) p WHERE s.status='approved'
+ ) p WHERE s.status='approved' AND s.id=account_shop(${uid})
  ORDER BY p.created_at DESC,p.id DESC LIMIT 48`;
   return Response.json(
     { items },
-    { headers: { "Cache-Control": "public, max-age=60, s-maxage=120" } },
+    { headers: { "Cache-Control": "private,no-store" } },
   );
 }

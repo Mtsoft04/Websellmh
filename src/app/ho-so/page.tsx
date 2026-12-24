@@ -1,3 +1,4 @@
+import { neon } from "@neondatabase/serverless";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -8,6 +9,9 @@ import { Logout } from "../account";
 async function Profile() {
   const session = await auth();
   if (!session?.user?.id) redirect("/dang-nhap");
+  const sql = neon(process.env.DATABASE_URL!);
+  const [customer] =
+    await sql`SELECT s.slug,s.name FROM users u JOIN shops s ON s.id=u.customer_shop_id WHERE u.id=${session.user.id}`;
   const { name, email } = session.user;
 
   return (
@@ -28,10 +32,16 @@ async function Profile() {
         <Link href="/don-hang" className="text-blue-700">
           Đơn hàng của tôi
         </Link>
-        <Link href="/nguoi-ban" className="text-blue-700">
-          Kênh người bán
-        </Link>
-        {email?.toLowerCase() === primaryEmail && (
+        {customer ? (
+          <Link href={"/shop/" + customer.slug} className="text-blue-700">
+            Khách hàng của {customer.name} →
+          </Link>
+        ) : (
+          <Link href="/nguoi-ban" className="text-blue-700">
+            Kênh người bán
+          </Link>
+        )}
+        {!customer && email?.toLowerCase() === primaryEmail && (
           <Link href="/admin" className="text-blue-700">
             Duyệt shop
           </Link>

@@ -22,7 +22,7 @@ async function change(req: Request) {
   const [row] =
     req.method === "DELETE"
       ? await r.sql`DELETE FROM shop_stock_staff a USING users u WHERE a.user_id=u.id AND a.shop_id=${r.shopId} AND u.email=${email.data} RETURNING a.user_id`
-      : await r.sql`INSERT INTO shop_stock_staff(shop_id,user_id) SELECT ${r.shopId},id FROM users WHERE email=${email.data} AND email_verified_at IS NOT NULL AND status='active' AND id<>${r.userId} ON CONFLICT DO NOTHING RETURNING user_id`;
+      : await r.sql`INSERT INTO shop_stock_staff(shop_id,user_id) SELECT ${r.shopId},id FROM users WHERE (account_shop(id) IS NULL OR account_shop(id)=${r.shopId}) AND email=${email.data} AND email_verified_at IS NOT NULL AND status='active' AND id<>${r.userId} ON CONFLICT DO NOTHING RETURNING user_id`;
   return row
     ? Response.json({ ok: true })
     : Response.json(

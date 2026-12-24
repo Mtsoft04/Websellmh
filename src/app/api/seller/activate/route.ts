@@ -18,7 +18,7 @@ export async function POST(req: Request) {
   const sql = neon(process.env.DATABASE_URL!);
   try {
     const [shop] = await sql`WITH accepted AS (
- DELETE FROM branch_invites i USING users u WHERE u.id=${uid} AND u.status='active' AND u.email=i.email AND i.slug=${b.slug} AND i.expires_at>now() AND i.token_hash=${createHash("sha256").update(b.token).digest("hex")} RETURNING i.*),
+ DELETE FROM branch_invites i USING users u WHERE u.customer_shop_id IS NULL AND u.id=${uid} AND u.status='active' AND u.email=i.email AND i.slug=${b.slug} AND i.expires_at>now() AND i.token_hash=${createHash("sha256").update(b.token).digest("hex")} RETURNING i.*),
  grant_role AS (INSERT INTO user_roles(user_id,role) SELECT ${uid},'seller' FROM accepted ON CONFLICT DO NOTHING)
  INSERT INTO shops(owner_id,name,slug,contact_email,status,mail_sent_at) SELECT ${uid},name,slug,email,'approved',now() FROM accepted RETURNING slug`;
     if (shop) return Response.json({ shop });

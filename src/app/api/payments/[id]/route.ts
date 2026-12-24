@@ -41,7 +41,7 @@ export async function PATCH(
  JOIN shops s ON s.id=so.shop_id JOIN users u ON u.id=s.owner_id
  JOIN users actor ON actor.id=$2 AND actor.status='active'
  WHERE p.id=$1 AND p.account_id IS NOT NULL AND s.status='approved'
- AND CASE WHEN $3::boolean THEN o.user_id=actor.id WHEN s.order_manager_id IS NOT NULL THEN $4::boolean AND s.order_manager_id=actor.id ELSE s.owner_id=actor.id AND EXISTS(SELECT FROM user_roles WHERE user_id=actor.id AND role='seller') END
+ AND CASE WHEN $3::boolean THEN s.id=account_shop(actor.id) AND o.user_id=actor.id WHEN s.order_manager_id IS NOT NULL THEN $4::boolean AND s.order_manager_id=actor.id ELSE s.owner_id=actor.id AND EXISTS(SELECT FROM user_roles WHERE user_id=actor.id AND role='seller') END
  FOR UPDATE OF o,so,p`,
         [id, uid, report, session?.primaryAdmin === true],
       );

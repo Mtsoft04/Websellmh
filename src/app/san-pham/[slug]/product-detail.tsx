@@ -16,6 +16,7 @@ type Variant = {
   price: string;
 };
 type Detail = {
+  signedIn: boolean;
   product: {
     name: string;
     qr_providers: string | null;
@@ -399,7 +400,14 @@ export default function ProductDetail({
                   disabled={!limit || busy}
                   onClick={() =>
                     router.push(
-                      "/don-hang?variant=" + selected?.id + "&qty=" + quantity,
+                      (data.signedIn
+                        ? "/don-hang?variant="
+                        : "/dang-nhap?shop=" +
+                          product.shop_slug +
+                          "&variant=") +
+                        selected?.id +
+                        "&qty=" +
+                        quantity,
                     )
                   }
                 >
@@ -412,7 +420,10 @@ export default function ProductDetail({
             <p role="status" className="text-sm">
               {message}{" "}
               {login && (
-                <Link className="underline" href="/dang-nhap">
+                <Link
+                  className="underline"
+                  href={"/dang-nhap?shop=" + product.shop_slug}
+                >
                   Đăng nhập
                 </Link>
               )}

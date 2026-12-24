@@ -17,6 +17,7 @@ await db.exec(read("migrations/004-shop-profile.sql"));
 await db.exec(read("migrations/005-multiple-banks.sql"));
 await db.exec(read("migrations/008-order-manager.sql"));
 await db.exec(read("migrations/009-branches.sql"));
+await db.exec(read("migrations/010-shop-access.sql"));
 const inbox = [];
 let rejectMail = false;
 let session = { user: { id: "1", email: "seller@example.com" } };
@@ -268,6 +269,63 @@ for (const audience of ["followers", "buyers", "all"]) {
 await db.exec(`INSERT INTO shops(owner_id,name,slug,status) VALUES(4,'Other','other','approved');
 INSERT INTO products(shop_id,category_id,name,slug,status) VALUES(2,1,'Other','other','active');
 INSERT INTO product_variants(product_id,color,size,price,stock) VALUES(2,'Red','L',50000,4);`);
+await call("shops/[id]", "GET", undefined, 404, { id: 2 });
+await call("products/[slug]", "GET", undefined, 404, { slug: "other" });
+session = null;
+assert.equal(
+  (await call("products", "GET", undefined, 200, {}, "?shop=other")).products
+    .length,
+  1,
+);
+await call("cart", "POST", { variantId: 2, quantity: 1 }, 401);
+const signup = {
+  username: "same",
+  email: "seller@example.com",
+  password: "example123",
+  shop: "test-shop",
+};
+await call("auth/register", "POST", signup, 201);
+await call("auth/register", "POST", signup, 409);
+await call(
+  "auth/register",
+  "POST",
+  { ...signup, shop: "other", password: "different123" },
+  201,
+);
+const passwordProvider = config.providers.find((p) => p.id === "password");
+const credentials = {
+  identifier: signup.email,
+  password: signup.password,
+  shop: signup.shop,
+};
+const firstCustomer = await passwordProvider.authorize(credentials);
+assert.ok(firstCustomer);
+assert.equal(
+  await passwordProvider.authorize({ ...credentials, shop: "other" }),
+  null,
+);
+const secondCustomer = await passwordProvider.authorize({
+  ...credentials,
+  shop: "other",
+  password: "different123",
+});
+assert.ok(secondCustomer);
+assert.notEqual(firstCustomer.id, secondCustomer.id);
+assert.equal(
+  (
+    await config.callbacks.jwt({
+      token: {},
+      user: firstCustomer,
+      account: { provider: "password" },
+    })
+  ).userId,
+  firstCustomer.id,
+);
+session = { user: firstCustomer };
+await call("shops/[id]", "GET", undefined, 404, { id: 2 });
+await call("shops/[id]", "PUT", { follow: true }, 403, { id: 2 });
+await call("seller/shop", "POST", { ...shop, slug: "blocked" }, 403);
+await sql`UPDATE users SET customer_shop_id=1 WHERE id=3`;
 session = { user: { id: "3" } };
 const order = {
   recipientName: "Test",
@@ -286,10 +344,10 @@ assert.equal(details.variants.length, 1);
 assert.equal(details.reviews.length, 0);
 await add(1);
 await add(1);
-await add(2);
-assert.equal(await count(), 3);
-await call("cart", "PATCH", { variantId: 1, quantity: 1 });
+await call("cart", "POST", { variantId: 2, quantity: 1 }, 404);
 assert.equal(await count(), 2);
+await call("cart", "PATCH", { variantId: 1, quantity: 1 });
+assert.equal(await count(), 1);
 await call("orders", "POST", order, 409);
 await call("orders", "POST", { ...order, voucher: "buyers" }, 409);
 await call("seller/profile", "PUT", profile, 403);
@@ -317,7 +375,7 @@ const related = await call(
 );
 assert.deepEqual(
   related.products.map((p) => p.slug),
-  ["other"],
+  [],
 );
 const scoped = await call(
   "products",
@@ -345,7 +403,7 @@ const quote = await call("orders", "POST", order, 200, {}, "?preview=1");
 assert.ok(quote.vouchers.some((v) => v.code === "FOLLOWERS"));
 assert.equal(
   (await call("orders", "POST", order, 200, {}, "?preview=1")).total,
-  135000,
+  85000,
 );
 assert.equal(inbox.length, 3);
 await follow(false);
@@ -353,15 +411,14 @@ await call("orders", "POST", order, 409);
 await follow(true);
 assert.equal((await call("orders", "POST", order)).discount, 15000);
 assert.equal(await count(), 0);
-assert.equal(inbox.length, 5);
+assert.equal(inbox.length, 4);
 const ours = inbox.slice(3).find((m) => m.to.address === "seller@example.com");
 const theirs = inbox.slice(3).find((m) => m.to.address === "other@example.com");
 assert.match(ours.subject, /Bạn có đơn hàng từ ShopSell/);
 assert.match(ours.text, /Áo thun/);
 assert.match(ours.text, /85.000/);
 assert.doesNotMatch(ours.text, /Other/);
-assert.match(theirs.text, /50.000/);
-assert.doesNotMatch(theirs.text, /Áo thun/);
+assert.equal(theirs, undefined);
 session = { user: { id: "1" } };
 const sellerOrders = (await call("seller/orders", "GET")).orders;
 assert.equal(sellerOrders.length, 1);
@@ -369,10 +426,7 @@ assert.equal(Number(sellerOrders[0].total), 85000);
 assert.equal(sellerOrders[0].items.length, 1);
 session = { user: { id: "3" } };
 await call("seller/orders", "GET", undefined, 403);
-assert.equal(
-  Number((await sql`SELECT amount FROM payments`)[0].amount),
-  135000,
-);
+assert.equal(Number((await sql`SELECT amount FROM payments`)[0].amount), 85000);
 await add(1);
 await call("orders", "POST", order, 409);
 assert.equal(
@@ -382,16 +436,12 @@ assert.equal(
 assert.equal((await call("orders", "GET")).orders.length, 2);
 await add(1);
 const direct = { ...order, voucher: "", direct: { variantId: 2, quantity: 2 } };
-assert.equal(
-  (await call("orders", "POST", direct, 200, {}, "?preview=1")).total,
-  100000,
-);
-assert.equal((await call("orders", "POST", direct)).total, 100000);
+await call("orders", "POST", direct, 409);
 assert.equal(await count(), 1);
 await call("cart", "PATCH", { variantId: 1, quantity: 0 });
 assert.equal(await count(), 0);
 const history = (await call("orders", "GET")).orders;
-const multi = history.find((o) => o.shop_orders.length === 2);
+const multi = history.at(-1);
 const single = history.find((o) => o.shop_orders.length === 1);
 assert.equal(multi.method, "cod");
 assert.equal(multi.shop_orders[0].shopName, "Test shop");
@@ -420,7 +470,7 @@ await cancel(multi.id, 200);
 await cancel(multi.id, 409);
 assert.deepEqual(
   await stocks(),
-  before.map((n) => n + 1),
+  before.map((n, i) => (i === 0 ? n + 1 : n)),
 );
 const cancelled = (await call("orders", "GET")).orders.find(
   (o) => o.id === multi.id,
@@ -488,9 +538,19 @@ session = other;
 const wallet = await configure("momo", "0900000000");
 session = buyer;
 await add(1);
+session = { user: secondCustomer };
+assert.equal(await count(), 0);
 await add(2);
+const otherPlaced = await call("orders", "POST", {
+  ...order,
+  voucher: "",
+  choices: { 2: wallet },
+});
+const otherOrder = (await call("orders", "GET")).orders[0];
+assert.equal(String(otherOrder.id), String(otherPlaced.orderId));
+session = buyer;
 const preview = await call("orders", "POST", {}, 200, {}, "?preview=1");
-assert.equal(preview.groups.length, 2);
+assert.equal(preview.groups.length, 1);
 assert.equal(preview.groups.find((g) => g.shopId === 1).options[0].id, bank);
 await call(
   "orders",
@@ -501,7 +561,7 @@ await call(
 const placed = await call("orders", "POST", {
   ...order,
   voucher: "all",
-  choices: { 1: bank, 2: wallet },
+  choices: { 1: bank },
 });
 assert.equal(placed.hasQr, true);
 const current = async () =>
@@ -509,9 +569,8 @@ const current = async () =>
     (o) => String(o.id) === String(placed.orderId),
   );
 const qrOrder = await current();
-const [first, second] = [1, 2].map(
-  (id) => qrOrder.shop_orders.find((s) => Number(s.shopId) === id).payment,
-);
+const first = qrOrder.shop_orders[0].payment;
+const second = otherOrder.shop_orders[0].payment;
 assert.equal(first.amount, 85000);
 assert.equal(second.amount, 50000);
 assert.equal(first.status, "pending");
@@ -533,7 +592,7 @@ await call(
 await call(
   "seller/orders",
   "PATCH",
-  { shopOrderId: qrOrder.shop_orders[1].shopOrderId },
+  { shopOrderId: otherOrder.shop_orders[0].shopOrderId },
   409,
 );
 await configure("bank_transfer", "5566778899");
@@ -571,13 +630,15 @@ rejectMail = false;
 session = buyer;
 assert.equal((await call("notifications", "GET")).notices[0].kind, "check");
 await act(first.id, "report");
+await act(second.id, "report", 404);
+session = { user: secondCustomer };
 await act(second.id, "report");
 session = seller;
 await act(first.id, "confirm");
 await act(first.id, "confirm", 409);
 assert.equal(inbox.at(-1).to.address, buyer.user.email);
 session = buyer;
-assert.equal((await current()).payment_status, "partial");
+assert.equal((await current()).payment_status, "paid");
 session = other;
 await act(second.id, "confirm");
 session = buyer;
@@ -587,8 +648,9 @@ assert.equal(
   (await call("notifications", "GET")).notices.filter(
     (n) => n.kind === "confirmed",
   ).length,
-  2,
+  1,
 );
+session = { user: secondCustomer };
 const unpaid = await call("orders", "POST", {
   ...direct,
   direct: { variantId: 2, quantity: 1 },
@@ -603,6 +665,7 @@ console.log(
   "QR checkout, review, notifications, shop isolation, confirmation and cancellation passed",
 );
 for (let i = 0; i < 2; i++) await db.exec(read("migrations/007-fashion.sql"));
+session = null;
 const showcase = await call(
   "products",
   "GET",
@@ -646,8 +709,13 @@ assert.deepEqual((await launch()).rows[0], {
   added: 0,
 });
 const [variant] =
-  await sql`SELECT v.id,p.shop_id FROM product_variants v JOIN products p ON p.id=v.product_id WHERE v.size='XXL' AND p.slug LIKE 'bst-%' ORDER BY v.id LIMIT 1`;
-session = buyer;
+  await sql`SELECT v.id,p.shop_id FROM product_variants v JOIN products p ON p.id=v.product_id WHERE v.size='XXL' AND p.slug='bst-1-ao-so-mi-1' ORDER BY v.id LIMIT 1`;
+const [fashionUser] =
+  await sql`INSERT INTO users(username,customer_shop_id,email) VALUES('fashion_test',${variant.shop_id},'fashion@example.com') RETURNING id`;
+const fashionSession = {
+  user: { id: String(fashionUser.id), email: "fashion@example.com" },
+};
+session = fashionSession;
 assert.equal(
   (
     await call("products/[slug]", "GET", undefined, 200, {
@@ -685,7 +753,7 @@ assert.equal((await managed()).orders.length, 1);
 assert.ok((await call("notifications", "GET")).notices.some((n) => n.managed));
 await act(fashionPayment.id, "confirm");
 assert.equal((await managed()).orders[0].status, "confirmed");
-session = buyer;
+session = fashionSession;
 await call("orders", "POST", fashionOrder);
 session = adminSession;
 const cod = (await managed()).orders.find((o) => o.status === "pending");
@@ -698,8 +766,11 @@ await call(
   "?managed=1",
 );
 assert.ok((await managed()).orders.every((o) => o.status === "confirmed"));
+session = fashionSession;
 const feed = (await call("activity", "GET")).items;
-assert.ok(feed.length >= 20);
+assert.ok(
+  feed.length && feed.every((item) => item.shop_slug === "bo-suu-tap-1"),
+);
 assert.ok(
   feed.every(
     (item) => item.shop_slug && item.slug && item.shop_name && item.name,
